@@ -1,0 +1,70 @@
+{
+  "engines": [
+    {
+      "id": "llama.cpp-b13368-macos-arm64",
+      "os": "macos", "arch": "aarch64", "version": "1.2.0 (b13368)", "tested": true, "license": "MIT",
+      "url": "https://github.com/ggml-org/llama.cpp/releases/download/b13368/llama-b13368-bin-macos-arm64.tar.gz",
+      "hosts": ["github.com", "release-assets.githubusercontent.com", "objects.githubusercontent.com"],
+      "size": 17629551,
+      "sha256": "615d610946ca893197d29d6fe4fced29db4a65aafc06c6883617902cdf8b066c"
+    },
+    {
+      "id": "llama.cpp-b13368-linux-x64",
+      "os": "linux", "arch": "x86_64", "version": "1.2.0 (b13368)", "tested": false, "license": "MIT",
+      "url": "https://github.com/ggml-org/llama.cpp/releases/download/b13368/llama-b13368-bin-ubuntu-x64.tar.gz",
+      "hosts": ["github.com", "release-assets.githubusercontent.com", "objects.githubusercontent.com"],
+      "size": 24501903,
+      "sha256": "20bc773e5520fd593df1cd7f51d9845f4b7e565296fbda940db739727358ba83"
+    },
+    {
+      "id": "llama.cpp-b13368-linux-arm64",
+      "os": "linux", "arch": "aarch64", "version": "1.2.0 (b13368)", "tested": false, "license": "MIT",
+      "url": "https://github.com/ggml-org/llama.cpp/releases/download/b13368/llama-b13368-bin-ubuntu-arm64.tar.gz",
+      "hosts": ["github.com", "release-assets.githubusercontent.com", "objects.githubusercontent.com"],
+      "size": 19904357,
+      "sha256": "d8d87879ea308f4f3e6bfcd2ed2b913e39da20d1da890958607be6aa51494580"
+    }
+  ],
+  "models": [
+    {
+      "id": "qwen3-0.6b-q8", "name": "Qwen3 0.6B", "quantization": "Q8_0", "license": "Apache-2.0",
+      "note_vi": "Rất nhẹ, để chạy thử. Trả lời tiếng Việt còn yếu.",
+      "note_en": "Very light, for trying things out. Weak in Vietnamese.",
+      "file": "Qwen3-0.6B-Q8_0.gguf",
+      "url": "https://huggingface.co/Qwen/Qwen3-0.6B-GGUF/resolve/23749fefcc72300e3a2ad315e1317431b06b590a/Qwen3-0.6B-Q8_0.gguf",
+      "hosts": ["huggingface.co", ".huggingface.co", ".hf.co"],
+      "size": 639446688, "sha256": "9465e63a22add5354d9bb4b99e90117043c7124007664907259bd16d043bb031",
+      "context_max": 40960, "kv_bytes_per_token": 114688
+    },
+    {
+      "id": "qwen3-1.7b-q8", "name": "Qwen3 1.7B", "quantization": "Q8_0", "license": "Apache-2.0",
+      "note_vi": "Cho máy 8 GB RAM. Hợp hỏi đáp và viết ngắn.",
+      "note_en": "For 8 GB machines. Good for short answers and short writing.",
+      "file": "Qwen3-1.7B-Q8_0.gguf",
+      "url": "https://huggingface.co/Qwen/Qwen3-1.7B-GGUF/resolve/90862c4b9d2787eaed51d12237eafdfe7c5f6077/Qwen3-1.7B-Q8_0.gguf",
+      "hosts": ["huggingface.co", ".huggingface.co", ".hf.co"],
+      "size": 1834426016, "sha256": "061b54daade076b5d3362dac252678d17da8c68f07560be70818cace6590cb1a",
+      "context_max": 40960, "kv_bytes_per_token": 114688
+    },
+    {
+      "id": "qwen3-4b-q4", "name": "Qwen3 4B", "quantization": "Q4_K_M", "license": "Apache-2.0",
+      "note_vi": "Cân bằng giữa chất lượng và tốc độ cho việc văn phòng.",
+      "note_en": "A balance of quality and speed for office work.",
+      "file": "Qwen3-4B-Q4_K_M.gguf",
+      "url": "https://huggingface.co/Qwen/Qwen3-4B-GGUF/resolve/bc640142c66e1fdd12af0bd68f40445458f3869b/Qwen3-4B-Q4_K_M.gguf",
+      "hosts": ["huggingface.co", ".huggingface.co", ".hf.co"],
+      "size": 2497280256, "sha256": "7485fe6f11af29433bc51cab58009521f205840f5b4ae3a32fa7f92e8534fdf5",
+      "context_max": 40960, "kv_bytes_per_token": 147456
+    },
+    {
+      "id": "qwen3-8b-q4", "name": "Qwen3 8B", "quantization": "Q4_K_M", "license": "Apache-2.0",
+      "note_vi": "Chất lượng tốt nhất trong danh sách, cần từ 16 GB RAM.",
+      "note_en": "The best quality on this list; needs 16 GB of RAM or more.",
+      "file": "Qwen3-8B-Q4_K_M.gguf",
+      "url": "https://huggingface.co/Qwen/Qwen3-8B-GGUF/resolve/7c41481f57cb95916b40956ab2f0b139b296d974/Qwen3-8B-Q4_K_M.gguf",
+      "hosts": ["huggingface.co", ".huggingface.co", ".hf.co"],
+      "size": 5027783488, "sha256": "d98cdcbd03e17ce47681435b5150e34c1417f50b5c0019dd560e4882c5745785",
+      "context_max": 40960, "kv_bytes_per_token": 147456
+    }
+  ]
+}

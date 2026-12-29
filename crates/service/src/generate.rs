@@ -1,0 +1,175 @@
+//! Một lượt trả lời: bật engine nếu cần, cắt lịch sử cho vừa ngữ cảnh, stream và lưu.
+
+use crate::{Engine, Inner, lock};
+use gfw_core::{Error, Result};
+use gfw_inference::chat::{Delta, Turn};
+use gfw_inference::llama::LlamaServer;
+use gfw_storage::{Metrics, ModelRecord, Role, Status};
+use std::sync::Arc;
+use std::time::{Duration, Instant};
+use tokio_util::sync::CancellationToken;
+
+const SYSTEM: &str = "Bạn là Gearo, trợ lý công việc chạy ngay trên máy của người dùng. \
+Trả lời bằng ngôn ngữ người dùng đang viết, rõ ràng và đi thẳng vào việc. \
+Bạn không truy cập được Internet, file hay ứng dụng nào trên máy; nếu cần dữ liệu, hãy đề nghị người dùng dán vào. \
+Khi không chắc hoặc không biết, hãy nói rõ, không tự đặt ra số liệu hay nguồn.";
+
+/// Token định dạng quanh mỗi lượt (vai trò, dấu mở và đóng).
+const TURN_OVERHEAD: usize = 12;
+
+impl Inner {
+    pub(crate) async fn run_generation(
+        &self,
+        conversation: &str,
+        message_id: i64,
+        model: &ModelRecord,
+        cancel: CancellationToken,
+    ) {
+        let result = tokio::select! {
+            r = self.answer(conversation, message_id, model) => r,
+            () = cancel.cancelled() => Err(Error::Cancelled),
+        };
+        let text = lock(&self.live).generation.as_ref().map(|g| g.text.clone()).unwrap_or_default();
+        let (status, metrics, error) = match result {
+            Ok((truncated, m)) => (if truncated { Status::Truncated } else { Status::Done }, Some(m), None),
+            Err(Error::Cancelled) => (Status::Stopped, None, None),
+            Err(e) => (Status::Interrupted, None, Some(e)),
+        };
+        let saved = self.storage.update_message(message_id, &text, status, metrics);
+        let error = error.or(saved.err());
+        if let Some(e) = &error {
+            self.audit("generation.failed", &e.to_string());
+        }
+        // Hủy khi đang nạp model: future bị bỏ nên engine đã tắt, trạng thái phải theo kịp.
+        let loaded = self.engine.try_lock().is_ok_and(|g| g.is_some());
+        self.live(|l| {
+            l.generation = None;
+            l.revision += 1;
+            if !loaded {
+                l.engine = Engine::Stopped;
+            }
+            if let Some(e) = error {
+                l.error = Some(Arc::new(e));
+            }
+        });
+    }
+
+    async fn answer(&self, conversation: &str, message_id: i64, model: &ModelRecord) -> Result<(bool, Metrics)> {
+        let settings = lock(&self.settings).clone();
+        let mut guard = self.engine.lock().await;
+        let context = settings.context_tokens.min(model.context_max);
+        let reusable = match guard.as_mut() {
+            Some(s) => s.model == model.path && s.requested_context == context && s.exit_error().await.is_none(),
+            None => false,
+        };
+        if !reusable {
+            // Tắt engine cũ trước khi nạp cái mới để không giữ hai model trong RAM.
+            *guard = None;
+            *guard = Some(self.load(model, context).await?);
+        }
+        let Some(server) = guard.as_mut() else { return Err(Error::EngineMissing) };
+        self.live(|l| {
+            l.engine = Engine::Ready {
+                model: server.model.clone(),
+                context: server.context,
+                isolation: server.isolation,
+                gpu_layers: server.gpu_layers,
+            }
+        });
+
+        let (turns, used, dropped) = self.fit_context(server, conversation, message_id).await?;
+        self.live(|l| {
+            if let Some(g) = &mut l.generation {
+                g.dropped = dropped;
+            }
+        });
+
+        let started = Instant::now();
+        let mut first_token = None;
+        let mut saved = Instant::now();
+        let outcome = server
+            .chat(&turns, server.context.saturating_sub(used).max(1), settings.thinking, |d| {
+                first_token.get_or_insert_with(|| started.elapsed());
+                let mut snapshot = None;
+                self.live(|l| {
+                    let Some(g) = &mut l.generation else { return };
+                    match d {
+                        Delta::Thinking => g.thinking = true,
+                        Delta::Text(t) => {
+                            g.thinking = false;
+                            g.text += &t;
+                            // Lưu dần để mất điện hay crash không làm mất câu trả lời.
+                            if saved.elapsed() >= Duration::from_secs(1) {
+                                snapshot = Some(g.text.clone());
+                            }
+                        }
+                    }
+                });
+                if let Some(text) = snapshot {
+                    saved = Instant::now();
+                    let _ = self.storage.update_message(message_id, &text, Status::Streaming, None);
+                }
+            })
+            .await;
+        let outcome = match outcome {
+            Ok(o) => o,
+            Err(e) => {
+                if matches!(e, Error::EngineExited(_) | Error::OutOfMemory(_)) {
+                    *guard = None;
+                }
+                return Err(e);
+            }
+        };
+        let metrics = Metrics {
+            tokens: outcome.tokens,
+            tokens_per_sec: outcome.tokens_per_sec,
+            first_token_ms: first_token.unwrap_or_default().as_millis() as u32,
+        };
+        Ok((outcome.truncated, metrics))
+    }
+
+    async fn load(&self, model: &ModelRecord, context: u32) -> Result<LlamaServer> {
+        self.live(|l| l.engine = Engine::Loading);
+        let exe = self.engine_exe().ok_or(Error::EngineMissing)?;
+        let server = LlamaServer::start(&exe, &model.path, context, |pid, run_dir| {
+            let _ = std::fs::write(self.pid_file(), format!("{pid}\n{}", run_dir.display()));
+        })
+        .await?;
+        self.audit("engine.started", &format!("{} isolation={:?}", model.name, server.isolation));
+        Ok(server)
+    }
+
+    /// Giữ các tin mới nhất vừa ngữ cảnh, chừa chỗ cho câu trả lời.
+    async fn fit_context(
+        &self,
+        server: &LlamaServer,
+        conversation: &str,
+        upto: i64,
+    ) -> Result<(Vec<Turn>, usize, usize)> {
+        let history: Vec<_> =
+            self.storage.messages(conversation)?.into_iter().filter(|m| m.id < upto && !m.content.is_empty()).collect();
+        let limit = server.context - (server.context / 4).min(1024);
+        let mut used = server.count_tokens(SYSTEM).await? + TURN_OVERHEAD;
+        let mut turns = Vec::new();
+        for (i, m) in history.iter().rev().enumerate() {
+            let need = server.count_tokens(&m.content).await? + TURN_OVERHEAD;
+            if used + need > limit {
+                if i == 0 {
+                    return Err(Error::ContextFull { need, limit: limit - used });
+                }
+                break;
+            }
+            used += need;
+            let role = if m.role == Role::User { "user" } else { "assistant" };
+            turns.push(Turn { role, content: m.content.clone() });
+        }
+        // Lịch sử gửi đi phải bắt đầu bằng lượt của người dùng.
+        while turns.last().is_some_and(|t| t.role == "assistant") {
+            turns.pop();
+        }
+        let dropped = history.len() - turns.len();
+        turns.push(Turn { role: "system", content: SYSTEM.into() });
+        turns.reverse();
+        Ok((turns, used, dropped))
+    }
+}

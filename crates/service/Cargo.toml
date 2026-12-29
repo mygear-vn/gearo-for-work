@@ -1,0 +1,24 @@
+[package]
+name = "gfw-service"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+gfw-core.workspace = true
+gfw-security.workspace = true
+gfw-storage.workspace = true
+gfw-models.workspace = true
+gfw-inference.workspace = true
+serde_json.workspace = true
+sysinfo.workspace = true
+tokio.workspace = true
+tokio-util.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
