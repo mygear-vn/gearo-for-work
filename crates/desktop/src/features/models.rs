@@ -3,7 +3,9 @@ use crate::shell::{Store, dispatch};
 use crate::vm::Vm;
 use gfw_core::{Lang, bytes, ram};
 use gfw_service::bus::Command;
-use gfw_service::models::{ModelEntry, Source, catalog};
+use gfw_service::models::hardware::Hardware;
+use gfw_service::models::select::{Fit, fit};
+use gfw_service::models::{Backend, EngineEntry, ModelEntry, Source, catalog};
 use gfw_service::{Engine, Isolation, ModelRecord, Phase};
 use gpui_kit::prelude::*;
 use gpui_kit::{AnyElement, App, Context, Entity, PathPromptOptions, Subscription, Window, div, rems};
@@ -35,22 +37,23 @@ fn host(s: &Source) -> &str {
     s.hosts.first().map_or("", |h| h.trim_start_matches('.'))
 }
 
+/// Một mục trong hộp thoại hỏi tải.
+#[derive(Clone)]
+struct Item {
+    id: String,
+    name: String,
+    size: u64,
+    host: &'static str,
+}
+
 /// Hỏi trước khi tải: tải gì, từ đâu, bao nhiêu, giấy phép nào, lưu ở đâu.
-fn ask_download(
-    items: Vec<(String, String, &'static Source)>,
-    store: &Entity<Store>,
-    window: &mut Window,
-    cx: &mut App,
-) {
+fn ask_download(items: Vec<Item>, store: &Entity<Store>, window: &mut Window, cx: &mut App) {
     let vm = &store.read(cx).vm;
     let lang = vm.lang();
     let mut lines: Vec<String> = items
         .iter()
-        .map(|(_, name, s)| {
-            lang.pick(
-                format!("{name}, {} từ {}", bytes(s.size), host(s)),
-                format!("{name}, {} from {}", bytes(s.size), host(s)),
-            )
+        .map(|Item { name, size, host, .. }| {
+            lang.pick(format!("{name}, {} từ {host}", bytes(*size)), format!("{name}, {} from {host}", bytes(*size)))
         })
         .collect();
     lines.push(String::new());
@@ -62,8 +65,8 @@ fn ask_download(
         .into(),
     );
     lines.push(format!("{}: {}", lang.pick("Lưu tại", "Saved in"), vm.status.models_dir.display()));
-    let total: u64 = items.iter().map(|i| i.2.size).sum();
-    let ids: Vec<String> = items.into_iter().map(|i| i.0).collect();
+    let total: u64 = items.iter().map(|i| i.size).sum();
+    let ids: Vec<String> = items.into_iter().map(|i| i.id).collect();
     let store = store.clone();
     confirm(
         Confirm {
@@ -85,13 +88,53 @@ fn ask_download(
     );
 }
 
-fn engine_item() -> Option<(String, String, &'static Source)> {
-    let e = catalog().engine_for_this_machine()?;
-    Some((e.id.clone(), format!("llama.cpp {} ({})", e.version, e.license), &e.source))
+fn engine_item(e: &'static EngineEntry) -> Item {
+    let name = format!("llama.cpp {} {} ({})", e.backend.name(), e.version, e.license);
+    Item { id: e.id.clone(), name, size: e.size(), host: e.files.first().map_or("", host) }
 }
 
-fn model_item(m: &'static ModelEntry) -> (String, String, &'static Source) {
-    (m.id.clone(), format!("{} {} ({})", m.name, m.quantization, m.license), &m.source)
+fn model_item(m: &'static ModelEntry) -> Item {
+    let name = format!("{} {} ({})", m.name, m.quantization, m.license);
+    Item { id: m.id.clone(), name, size: m.source.size, host: host(&m.source) }
+}
+
+fn current_engine(vm: &Vm) -> Option<&'static EngineEntry> {
+    catalog().engine(vm.status.engine_id.as_deref()?)
+}
+
+/// "Apple M1, 16 GB bộ nhớ dùng chung cho CPU và GPU"
+fn machine(h: &Hardware, lang: Lang) -> String {
+    let total = ram(h.ram);
+    match &h.gpu {
+        Some(g) if h.cpu == g.name => lang.pick(
+            format!("{}, {total} bộ nhớ dùng chung cho CPU và GPU", h.cpu),
+            format!("{}, {total} memory shared by the CPU and GPU", h.cpu),
+        ),
+        Some(g) => match g.memory {
+            Some(vram) => lang.pick(
+                format!("{}, {total} RAM, GPU {} có {} VRAM", h.cpu, g.name, ram(vram)),
+                format!("{}, {total} RAM, {} GPU with {} VRAM", h.cpu, g.name, ram(vram)),
+            ),
+            None => lang.pick(
+                format!("{}, GPU {}, {total} bộ nhớ dùng chung", h.cpu, g.name),
+                format!("{}, {} GPU, {total} shared memory", h.cpu, g.name),
+            ),
+        },
+        None => lang.pick(
+            format!("{}, {total} RAM, không có GPU dùng được", h.cpu),
+            format!("{}, {total} RAM, no usable GPU", h.cpu),
+        ),
+    }
+}
+
+fn backend_note(b: Backend, lang: Lang) -> &'static str {
+    match b {
+        Backend::Metal => lang.pick("GPU của Apple", "Apple GPU"),
+        Backend::Cuda13 | Backend::Cuda12 => lang.pick("GPU NVIDIA, nhanh nhất", "NVIDIA GPU, fastest"),
+        Backend::OpenCl => lang.pick("GPU Adreno", "Adreno GPU"),
+        Backend::Vulkan => lang.pick("GPU của mọi hãng, tải nhẹ", "GPUs of any brand, small download"),
+        Backend::Cpu => lang.pick("Không dùng GPU, chậm hơn", "Does not use the GPU, slower"),
+    }
 }
 
 /// Bắt đầu cho người mới: một nút cài cả bộ chạy lẫn model hợp với máy.
@@ -99,7 +142,7 @@ pub fn setup(store: &Entity<Store>, cx: &mut App) -> AnyElement {
     let vm = &store.read(cx).vm;
     let lang = vm.lang();
     let body = div().w_full().max_w(rems(36.)).flex().flex_col().gap_4();
-    let engine = engine_item();
+    let engine = current_engine(vm).map(engine_item);
     let content = if engine.is_none() {
         body.child(heading("setup", lang.pick("Máy này chưa được hỗ trợ", "This computer is not supported yet"))).child(
             note(
@@ -116,14 +159,14 @@ pub fn setup(store: &Entity<Store>, cx: &mut App) -> AnyElement {
         let installed = vm.models.first();
         let running: Vec<AnyElement> = engine
             .iter()
-            .map(|e| (e.0.clone(), lang.pick("Bộ chạy AI", "AI engine").to_string()))
+            .map(|e| (e.id.clone(), lang.pick("Bộ chạy AI", "AI engine").to_string()))
             .chain(catalog().models.iter().map(|m| (m.id.clone(), m.name.clone())))
             .filter_map(|(id, name)| transfer(store, vm, &id, &name, cx))
             .collect();
         let h = &vm.status.hardware;
-        let machine = lang.pick(
-            format!("{}, {} RAM, còn trống {}.", h.cpu, ram(h.ram), bytes(vm.status.free_disk)),
-            format!("{}, {} RAM, {} free.", h.cpu, ram(h.ram), bytes(vm.status.free_disk)),
+        let about = lang.pick(
+            format!("{}. Ổ đĩa còn trống {}.", machine(h, lang), bytes(vm.status.free_disk)),
+            format!("{}. {} of disk space free.", machine(h, lang), bytes(vm.status.free_disk)),
         );
         let mut wanted = vec![];
         if !vm.status.engine_installed {
@@ -132,7 +175,7 @@ pub fn setup(store: &Entity<Store>, cx: &mut App) -> AnyElement {
         if installed.is_none() {
             wanted.extend(model.map(model_item));
         }
-        let size: u64 = wanted.iter().map(|w| w.2.size).sum();
+        let size: u64 = wanted.iter().map(|w| w.size).sum();
         let nothing_fits = installed.is_none() && model.is_none();
         let body = body
             .child(heading("setup", lang.pick("Cài AI vào máy này", "Set up AI on this computer")))
@@ -144,7 +187,7 @@ pub fn setup(store: &Entity<Store>, cx: &mut App) -> AnyElement {
                 ),
                 cx,
             ))
-            .child(note("machine", machine, cx));
+            .child(note("machine", about, cx));
         if !running.is_empty() {
             body.children(running)
         } else if nothing_fits {
@@ -273,8 +316,10 @@ fn engine_text(vm: &Vm, lang: Lang) -> String {
 impl Models {
     fn engine(&self, vm: &Vm, cx: &App) -> impl IntoElement {
         let lang = vm.lang();
-        let item = engine_item();
-        let running = item.as_ref().and_then(|e| transfer(&self.store, vm, &e.0, "llama.cpp", cx));
+        let entry = current_engine(vm);
+        let item = entry.map(engine_item);
+        let running = item.as_ref().and_then(|e| transfer(&self.store, vm, &e.id, "llama.cpp", cx));
+        let options = catalog().engines_for(&vm.status.hardware);
         let installed = vm.status.engine_installed;
         let loaded = matches!(vm.status.engine, Engine::Ready { .. });
         let (ask, unload) = (self.store.clone(), self.store.clone());
@@ -284,7 +329,15 @@ impl Models {
             _ => engine_text(vm, lang),
         };
         panel(cx)
-            .child(subheading("engine", lang.pick("Bộ chạy AI: llama.cpp", "AI engine: llama.cpp")))
+            .child(subheading(
+                "engine",
+                format!(
+                    "{}: llama.cpp {}",
+                    lang.pick("Bộ chạy AI", "AI engine"),
+                    entry.map_or("", |e| e.backend.name())
+                ),
+            ))
+            .child(note("engine-machine", machine(&vm.status.hardware, lang), cx))
             .child(note("engine-state", text, cx))
             .when(loaded, |d| {
                 d.child(
@@ -297,7 +350,7 @@ impl Models {
             .map(|d| match (running, item) {
                 (Some(r), _) => d.child(r),
                 (None, Some(item)) if !installed => {
-                    let label = format!("{} ({})", lang.pick("Tải bộ chạy", "Download the engine"), bytes(item.2.size));
+                    let label = format!("{} ({})", lang.pick("Tải bộ chạy", "Download the engine"), bytes(item.size));
                     d.child(
                         div().flex().child(
                             primary("engine-get", label)
@@ -307,6 +360,58 @@ impl Models {
                 }
                 _ => d,
             })
+            .when(options.len() > 1, |d| {
+                d.children(options.into_iter().enumerate().map(|(i, e)| self.engine_option(i == 0, e, vm, cx)))
+            })
+    }
+
+    /// Một bộ chạy khác dùng được trên máy này.
+    fn engine_option(&self, best: bool, e: &'static EngineEntry, vm: &Vm, cx: &App) -> impl IntoElement {
+        let lang = vm.lang();
+        let current = vm.status.engine_id.as_ref() == Some(&e.id);
+        let installed = vm.status.installed_engines.contains(&e.id);
+        let failed = vm.settings.as_ref().is_some_and(|s| s.failed_engines.contains(&e.id));
+        let busy = vm.status.generating.is_some() || !vm.status.transfers.is_empty();
+        let key = |k: &str| gpui_kit::SharedString::from(format!("{k}-{}", e.id));
+        let mut info = vec![backend_note(e.backend, lang).to_string()];
+        info.push(if installed { lang.pick("đã cài", "installed").into() } else { bytes(e.size()) });
+        if best {
+            info.push(lang.pick("hợp với máy này nhất", "best for this computer").into());
+        }
+        if failed {
+            info.push(lang.pick("lần thử trước không chạy được", "did not work last time").into());
+        }
+        if !e.tested {
+            info.push(lang.pick("MYGEAR chưa thử trên máy thật", "not yet tested by MYGEAR on a real machine").into());
+        }
+        let (select, delete) = (self.store.clone(), self.store.clone());
+        div()
+            .flex()
+            .items_center()
+            .gap_3()
+            .child(div().flex_1().min_w_0().flex().flex_col().child(e.backend.name()).child(note(
+                key("engine-info"),
+                info.join(", "),
+                cx,
+            )))
+            .when(installed && !current, |d| {
+                d.child(
+                    quiet(key("engine-delete"), lang.pick("Xóa", "Delete"))
+                        .accessibility_label(format!("{} {}", lang.pick("Xóa", "Delete"), e.backend.name()))
+                        .disabled(busy)
+                        .on_click(move |_, _, cx| dispatch(&delete, Command::DeleteEngine(e.id.clone()), cx)),
+                )
+            })
+            .child(
+                choice(
+                    key("engine-use"),
+                    if current { lang.pick("Đang chọn", "Selected") } else { lang.pick("Chọn", "Select") },
+                    current,
+                )
+                .accessibility_label(format!("{} {}", lang.pick("Chọn", "Select"), e.backend.name()))
+                .disabled(busy)
+                .on_click(move |_, _, cx| dispatch(&select, Command::SelectEngine(e.id.clone()), cx)),
+            )
     }
 
     fn installed(&self, m: &ModelRecord, vm: &Vm, cx: &App) -> impl IntoElement {
@@ -393,13 +498,13 @@ impl Models {
         }
         let context = vm.settings.as_ref().map_or(8192, |s| s.context_tokens);
         let need = m.estimated_memory(context);
-        let tight = need > vm.status.hardware.ram / 10 * 7;
+        let fits = fit(m, &vm.status.hardware, context);
         let suggested = vm.status.recommended.as_deref() == Some(m.id.as_str());
         let store = self.store.clone();
         let id = |k: &str| gpui_kit::SharedString::from(format!("{k}-{}", m.id));
         let info = lang.pick(
-            format!("{}, cần khoảng {} RAM, {}", bytes(m.source.size), ram(need), m.license),
-            format!("{}, needs about {} RAM, {}", bytes(m.source.size), ram(need), m.license),
+            format!("{}, cần khoảng {} bộ nhớ, {}", bytes(m.source.size), ram(need), m.license),
+            format!("{}, needs about {} memory, {}", bytes(m.source.size), ram(need), m.license),
         );
         div()
             .flex()
@@ -421,14 +526,21 @@ impl Models {
                     }))
                     .child(note(id("note"), lang.pick(m.note_vi.clone(), m.note_en.clone()), cx))
                     .child(note(id("info"), info, cx))
-                    .when(tight, |d| {
+                    .when(fits != Fit::Good, |d| {
                         d.child(
                             note(
                                 id("tight"),
-                                lang.pick(
-                                    "Máy có thể không đủ RAM cho model này.",
-                                    "This computer may not have enough memory for it.",
-                                ),
+                                if fits == Fit::TooBig {
+                                    lang.pick(
+                                        "Máy không đủ bộ nhớ cho model này.",
+                                        "This computer does not have enough memory for it.",
+                                    )
+                                } else {
+                                    lang.pick(
+                                        "Chạy được nhưng chữ sẽ hiện chậm trên máy này.",
+                                        "Works, but answers will be slow on this computer.",
+                                    )
+                                },
                                 cx,
                             )
                             .text_color(cx.theme().danger),
@@ -449,8 +561,11 @@ impl Render for Models {
         let import = cx.listener(|this, _: &gpui_kit::ClickEvent, _, cx| this.import(cx));
         let vm = &self.store.read(cx).vm;
         let lang = vm.lang();
-        let left: Vec<&'static ModelEntry> =
+        let mut left: Vec<&'static ModelEntry> =
             catalog().models.iter().filter(|m| !vm.models.iter().any(|x| x.id == m.id)).collect();
+        // Model hợp với máy lên đầu, tốt nhất trước.
+        let context = vm.settings.as_ref().map_or(8192, |s| s.context_tokens);
+        left.sort_by_key(|m| std::cmp::Reverse((fit(m, &vm.status.hardware, context), m.rank)));
         div().size_full().overflow_y_scrollbar().child(
             div().w_full().flex().justify_center().px_6().py_6().child(
                 div()

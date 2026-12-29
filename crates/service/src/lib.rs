@@ -1,9 +1,6 @@
 //! Lớp ứng dụng: nối giao diện với lưu trữ, model và engine.
 //! Giao diện chỉ đi qua `bus`; `Service` là lõi chạy phía sau.
 
-#[cfg(not(unix))]
-compile_error!("Milestone 1 chỉ hỗ trợ macOS và Linux; Windows cần kênh loopback có xác thực, xem docs/adr/0002.");
-
 pub mod bus;
 mod generate;
 
@@ -13,10 +10,11 @@ pub use gfw_security::sandbox::Isolation;
 pub use gfw_storage::{AuditEntry, Conversation, Message, Metrics, ModelRecord, Role, Status};
 
 use gfw_core::{Error, Paths, Result, Settings};
-use gfw_inference::llama::{LlamaServer, RUN_DIR_PREFIX};
+use gfw_inference::llama::{self, LlamaServer, RUN_DIR_PREFIX};
 use gfw_models::download::{self, Progress, part_path};
 use gfw_models::hardware::{self, Hardware};
-use gfw_models::{ModelEntry, Source, catalog, gguf};
+use gfw_models::select;
+use gfw_models::{Backend, EngineEntry, ModelEntry, Source, catalog, gguf};
 use gfw_security::net::NetGate;
 use gfw_storage::Storage;
 use std::collections::HashMap;
@@ -126,8 +124,41 @@ impl Inner {
         lock(&self.settings).models_dir.clone().unwrap_or_else(|| self.paths.default_models())
     }
 
+    /// Bộ chạy người dùng chọn, hoặc cái hợp nhất chưa bị hỏng trên máy này.
+    fn engine_entry(&self) -> Option<&'static EngineEntry> {
+        let list = catalog().engines_for(&lock(&self.live).hardware);
+        let s = lock(&self.settings);
+        let chosen = list.iter().find(|e| s.engine.as_ref() == Some(&e.id));
+        chosen.or_else(|| list.iter().find(|e| !s.failed_engines.contains(&e.id))).or(list.last()).copied()
+    }
+
+    fn engine_installed(&self, e: &EngineEntry) -> Option<PathBuf> {
+        gfw_models::engine::installed(&self.paths.engines(), e)
+    }
+
     fn engine_exe(&self) -> Option<PathBuf> {
-        gfw_models::engine::installed(&self.paths.engines(), catalog().engine_for_this_machine()?)
+        self.engine_installed(self.engine_entry()?)
+    }
+
+    /// Các file cần tải cho một mục trong danh mục, cùng nơi lưu.
+    fn files(&self, id: &str) -> Vec<(&'static Source, PathBuf)> {
+        if let Some(m) = catalog().model(id) {
+            return vec![(&m.source, self.models_dir().join(&m.file))];
+        }
+        let Some(e) = catalog().engine(id) else { return vec![] };
+        let dir = self.paths.engines();
+        e.files.iter().enumerate().map(|(i, f)| (f, gfw_models::engine::package(&dir, e, i))).collect()
+    }
+
+    fn update_settings(&self, change: impl FnOnce(&mut Settings)) -> Result<(Settings, Settings)> {
+        let (before, after) = {
+            let mut s = lock(&self.settings);
+            let before = s.clone();
+            change(&mut s);
+            (before, s.clone())
+        };
+        self.storage.save_settings(&after)?;
+        Ok((before, after))
     }
 
     fn pid_file(&self) -> PathBuf {
@@ -202,7 +233,15 @@ impl Inner {
         self.live(|l| l.engine = Engine::Stopped);
     }
 
-    async fn transfer(&self, key: &str, src: &Source, dest: &Path, cancel: &CancellationToken) -> Result<()> {
+    /// `offset` là phần đã xong của các file trước trong cùng một lần tải.
+    async fn transfer(
+        &self,
+        key: &str,
+        src: &Source,
+        dest: &Path,
+        offset: u64,
+        cancel: &CancellationToken,
+    ) -> Result<()> {
         let (mut since, mut mark, mut speed) = (Instant::now(), None, 0.0);
         let mut painted = Instant::now() - Duration::from_secs(1);
         let free = hardware::free_disk(dest.parent().unwrap_or(dest));
@@ -218,14 +257,14 @@ impl Inner {
                     painted = Instant::now();
                     self.live(|l| {
                         if let Some(t) = l.transfers.get_mut(key) {
-                            (t.done, t.bytes_per_sec) = (done, speed);
+                            (t.done, t.phase, t.bytes_per_sec) = (offset + done, Phase::Running, speed);
                         }
                     });
                 }
             }
             Progress::Verifying => self.live(|l| {
                 if let Some(t) = l.transfers.get_mut(key) {
-                    (t.done, t.phase) = (t.total, Phase::Verifying);
+                    (t.done, t.phase) = (offset + src.size, Phase::Verifying);
                 }
             }),
         })
@@ -257,15 +296,15 @@ impl Service {
         inner.live(|l| l.free_disk = hardware::free_disk(&inner.models_dir()));
 
         // Bản tải dở từ lần trước hiện là "tạm dừng" để tiếp tục được.
-        let mut partial: Vec<(&str, &Source, PathBuf)> =
-            catalog().models.iter().map(|m| (m.id.as_str(), &m.source, inner.models_dir().join(&m.file))).collect();
-        if let Some(e) = catalog().engine_for_this_machine() {
-            partial.push((&e.id, &e.source, inner.paths.engines().join(format!("{}.tar.gz", e.id))));
-        }
-        for (id, src, dest) in partial {
-            if let Ok(meta) = std::fs::metadata(part_path(&dest)) {
-                let t = Transfer { phase: Phase::Paused, done: meta.len(), total: src.size, bytes_per_sec: 0.0 };
-                inner.live(|l| drop(l.transfers.insert(id.into(), t)));
+        let engines = catalog().engines.iter().map(|e| &e.id);
+        for id in catalog().models.iter().map(|m| &m.id).chain(engines) {
+            let files = inner.files(id);
+            let started = files.iter().any(|(_, d)| part_path(d).exists());
+            // Gói engine đã tải xong mà còn nằm đây nghĩa là gói kế tiếp chưa xong.
+            let waiting = catalog().engine(id).is_some() && files.iter().any(|(_, d)| d.exists());
+            if started || waiting {
+                let t = Transfer { phase: Phase::Paused, ..progress_of(&files) };
+                inner.live(|l| drop(l.transfers.insert(id.clone(), t)));
             }
         }
 
@@ -299,12 +338,7 @@ impl Service {
     }
 
     pub fn update_settings(&self, change: impl FnOnce(&mut Settings)) -> Result<()> {
-        let (before, after) = {
-            let mut s = lock(&self.inner.settings);
-            let before = s.clone();
-            change(&mut s);
-            (before, s.clone())
-        };
+        let (before, after) = self.inner.update_settings(change)?;
         self.inner.gate.set_offline(after.offline_lock);
         if before.offline_lock != after.offline_lock {
             self.inner.audit("network.offline_lock", if after.offline_lock { "on" } else { "off" });
@@ -312,7 +346,7 @@ impl Service {
         if before.models_dir != after.models_dir {
             self.inner.live(|l| l.free_disk = hardware::free_disk(&self.inner.models_dir()));
         }
-        self.inner.storage.save_settings(&after)
+        Ok(())
     }
 
     pub fn models_dir(&self) -> PathBuf {
@@ -355,18 +389,47 @@ impl Service {
 
     pub fn recommended(&self) -> Option<&'static ModelEntry> {
         let l = self.live();
-        gfw_models::recommend(&catalog().models, l.hardware.ram, l.free_disk, self.settings().context_tokens)
+        select::recommend(&catalog().models, &l.hardware, l.free_disk, self.settings().context_tokens)
+    }
+
+    /// Bộ chạy đang dùng, hoặc sẽ cài.
+    pub fn engine_entry(&self) -> Option<&'static EngineEntry> {
+        self.inner.engine_entry()
+    }
+
+    /// Đổi bộ chạy. Chọn lại một bộ chạy từng hỏng nghĩa là muốn thử lại nó.
+    pub fn select_engine(&self, id: &str) -> Result<()> {
+        if !catalog().engines_for(&self.live().hardware).iter().any(|e| e.id == id) {
+            return Err(Error::Unsupported(id.into()));
+        }
+        self.unload();
+        self.update_settings(|s| {
+            s.engine = Some(id.into());
+            s.failed_engines.retain(|f| f != id);
+        })
+    }
+
+    /// Xóa một bộ chạy không dùng nữa để lấy lại dung lượng.
+    pub fn delete_engine(&self, id: &str) -> Result<()> {
+        let Some(exe) = catalog().engine(id).and_then(|e| self.inner.engine_installed(e)) else { return Ok(()) };
+        if self.inner.engine_entry().is_some_and(|e| e.id == id) {
+            return Err(Error::Engine("in use".into()));
+        }
+        if let Some(dir) = exe.parent() {
+            std::fs::remove_dir_all(dir)?;
+        }
+        self.inner.audit("engine.deleted", id);
+        self.inner.live(|l| l.revision += 1);
+        Ok(())
     }
 
     /// Tải engine hoặc model theo id trong danh mục. Chỉ gọi sau khi người dùng xác nhận nguồn.
     pub fn download(&self, id: &str) {
-        let engine = catalog().engine_for_this_machine().filter(|e| e.id == id);
-        let model = catalog().model(id);
-        let (src, dest) = match (engine, model) {
-            (Some(e), _) => (&e.source, self.inner.paths.engines().join(format!("{id}.tar.gz"))),
-            (_, Some(m)) => (&m.source, self.inner.models_dir().join(&m.file)),
-            _ => return self.inner.fail(Error::Unsupported(id.into())),
-        };
+        let engine = catalog().engines_for(&self.live().hardware).into_iter().find(|e| e.id == id);
+        let files = self.inner.files(id);
+        if files.is_empty() || (engine.is_none() && catalog().model(id).is_none()) {
+            return self.inner.fail(Error::Unsupported(id.into()));
+        }
         let cancel = {
             let mut running = lock(&self.inner.transfers);
             if running.contains_key(id) {
@@ -374,20 +437,21 @@ impl Service {
             }
             running.entry(id.into()).or_default().clone()
         };
-        let done = std::fs::metadata(part_path(&dest)).map_or(0, |m| m.len());
-        let t = Transfer { phase: Phase::Running, done, total: src.size, bytes_per_sec: 0.0 };
-        self.inner.live(|l| drop(l.transfers.insert(id.into(), t)));
+        self.inner.live(|l| drop(l.transfers.insert(id.into(), progress_of(&files))));
         let id = id.to_string();
         self.spawn(|s| async move {
-            s.audit("download.started", &format!("{id} from {}", src.url));
-            let result = match s.transfer(&id, src, &dest, &cancel).await {
-                Ok(()) => s.finish_download(engine, model, &dest).await,
-                Err(e) => Err(e),
-            };
+            let result = s.fetch(&id, &files, &cancel).await;
             lock(&s.transfers).remove(&id);
             match result {
+                // Tải đúng nhưng không chạy được: tải lại cũng vô ích, nên báo lỗi thay vì "Tiếp tục".
+                Err(e @ Error::EngineUnusable(_)) => {
+                    s.fail(e);
+                    s.live(|l| {
+                        l.transfers.remove(&id);
+                        l.revision += 1;
+                    });
+                }
                 Ok(()) => {
-                    s.audit("download.verified", &format!("{id} sha256 {}", src.sha256));
                     s.live(|l| {
                         l.transfers.remove(&id);
                         l.revision += 1;
@@ -417,13 +481,15 @@ impl Service {
         if lock(&self.inner.transfers).contains_key(id) {
             return Ok(());
         }
-        let dest = match catalog().model(id) {
-            Some(m) => self.inner.models_dir().join(&m.file),
-            None => self.inner.paths.engines().join(format!("{id}.tar.gz")),
-        };
-        match std::fs::remove_file(part_path(&dest)) {
-            Err(e) if e.kind() != std::io::ErrorKind::NotFound => return Err(e.into()),
-            _ => {}
+        for (_, dest) in self.inner.files(id) {
+            // Chỉ xóa phần đang tải dở và gói engine tạm, không đụng tới model đã tải xong.
+            let whole = catalog().engine(id).map(|_| dest.clone());
+            for path in [Some(part_path(&dest)), whole].into_iter().flatten() {
+                match std::fs::remove_file(path) {
+                    Err(e) if e.kind() != std::io::ErrorKind::NotFound => return Err(e.into()),
+                    _ => {}
+                }
+            }
         }
         self.inner.live(|l| drop(l.transfers.remove(id)));
         Ok(())
@@ -552,46 +618,73 @@ impl Service {
 
 impl Inner {
     fn select_if_none(&self, id: &str) -> Result<()> {
-        let settings = {
-            let mut s = lock(&self.settings);
-            if s.active_model.is_some() {
-                return Ok(());
-            }
-            s.active_model = Some(id.into());
-            s.clone()
-        };
-        self.storage.save_settings(&settings)
+        self.update_settings(|s| {
+            s.active_model.get_or_insert_with(|| id.into());
+        })
+        .map(|_| ())
     }
 
-    async fn finish_download(
-        &self,
-        engine: Option<&'static gfw_models::EngineEntry>,
-        model: Option<&'static ModelEntry>,
-        dest: &Path,
-    ) -> Result<()> {
-        if let Some(e) = engine {
-            let (archive, dir) = (dest.to_path_buf(), self.paths.engines());
-            tokio::task::spawn_blocking(move || {
-                let r = gfw_models::engine::install(&archive, &dir, e);
-                let _ = std::fs::remove_file(&archive);
-                r
-            })
-            .await
-            .map_err(|e| Error::InvalidFile(e.to_string()))??;
-        } else if let Some(m) = model {
+    async fn fetch(&self, id: &str, files: &[(&'static Source, PathBuf)], cancel: &CancellationToken) -> Result<()> {
+        let mut offset = 0;
+        for (src, dest) in files {
+            self.audit("download.started", &format!("{id} from {}", src.url));
+            self.transfer(id, src, dest, offset, cancel).await?;
+            self.audit("download.verified", &format!("{id} sha256 {}", src.sha256));
+            offset += src.size;
+        }
+        if let Some(e) = catalog().engine(id) {
+            self.install_engine(e, files.iter().map(|f| f.1.clone()).collect()).await
+        } else if let Some(m) = catalog().model(id) {
             self.storage.save_model(&ModelRecord {
                 id: m.id.clone(),
                 name: format!("{} {}", m.name, m.quantization),
-                path: dest.to_path_buf(),
+                path: files[0].1.clone(),
                 size: m.source.size,
                 sha256: m.source.sha256.clone(),
                 license: m.license.clone(),
                 imported: false,
                 context_max: m.context_max,
             })?;
-            self.select_if_none(&m.id)?;
+            self.select_if_none(&m.id)
+        } else {
+            Ok(())
         }
-        Ok(())
+    }
+
+    /// Cài rồi chạy thử. Bộ chạy cho GPU mà không thấy GPU nào thì không dùng,
+    /// để người dùng không vô tình chạy bằng CPU.
+    async fn install_engine(&self, e: &'static EngineEntry, packages: Vec<PathBuf>) -> Result<()> {
+        let dir = self.paths.engines();
+        // Cài đè lên bản đang chạy sẽ hỏng trên Windows.
+        self.unload().await;
+        let exe = tokio::task::spawn_blocking(move || {
+            let r = gfw_models::engine::install(&packages, &dir, e);
+            for p in &packages {
+                let _ = std::fs::remove_file(p);
+            }
+            r
+        })
+        .await
+        .map_err(|e| Error::InvalidFile(e.to_string()))??;
+
+        let problem = match llama::probe(&exe).await {
+            Ok(gpus) if e.backend == Backend::Cpu || !gpus.is_empty() => {
+                self.audit("engine.probed", &format!("{} {gpus:?}", e.id));
+                return self.update_settings(|s| s.failed_engines.retain(|f| *f != e.id)).map(|_| ());
+            }
+            Ok(_) => "no GPU found".to_string(),
+            Err(err) => err.to_string(),
+        };
+        self.audit("engine.unusable", &format!("{}: {problem}", e.id));
+        if let Some(dir) = exe.parent() {
+            std::fs::remove_dir_all(dir)?;
+        }
+        self.update_settings(|s| {
+            s.engine = s.engine.take().filter(|c| *c != e.id);
+            s.failed_engines.retain(|f| *f != e.id);
+            s.failed_engines.push(e.id.clone());
+        })?;
+        Err(Error::EngineUnusable(format!("{}: {problem}", e.backend.name())))
     }
 }
 
@@ -610,6 +703,14 @@ impl Drop for Service {
             rt.shutdown_timeout(Duration::from_secs(2));
         }
     }
+}
+
+/// Tiến độ tính từ những gì đã có trên đĩa.
+fn progress_of(files: &[(&Source, PathBuf)]) -> Transfer {
+    let size = |p: &Path| std::fs::metadata(p).map_or(0, |m| m.len());
+    let done = files.iter().map(|(_, d)| size(d).max(size(&part_path(d)))).sum();
+    let total = files.iter().map(|(s, _)| s.size).sum();
+    Transfer { phase: Phase::Running, done, total, bytes_per_sec: 0.0 }
 }
 
 fn inspect_import(path: &Path) -> Result<ModelRecord> {

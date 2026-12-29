@@ -1,5 +1,6 @@
-//! `llama-server` chạy như tiến trình con: chỉ nghe Unix socket trong thư mục 0700,
-//! có khóa riêng mỗi lần chạy, và nằm trong sandbox nếu hệ điều hành hỗ trợ.
+//! `llama-server` chạy như tiến trình con, có khóa riêng mỗi lần chạy và nằm trong sandbox nếu
+//! hệ điều hành hỗ trợ. Kênh nói chuyện là Unix socket trong thư mục 0700; riêng Windows dùng
+//! cổng 127.0.0.1 do hệ điều hành chọn, đọc từ log của chính tiến trình con.
 
 use crate::chat::{self, Delta, Outcome, Turn};
 use gfw_core::{Error, Result, private_dir};
@@ -14,8 +15,8 @@ use tokio::io::{AsyncBufReadExt, BufReader};
 use tokio::process::Child;
 use tokio::task::JoinHandle;
 
-const BASE: &str = "http://localhost";
 const LOG_LINES: usize = 400;
+const PROBE_TIMEOUT: Duration = Duration::from_secs(60);
 const LOAD_TIMEOUT: Duration = Duration::from_secs(300);
 
 /// Dấu hiệu nhận ra engine do ứng dụng này mở, dùng để dọn tiến trình mồ côi.
@@ -29,10 +30,74 @@ impl Drop for RunDir {
     }
 }
 
+impl RunDir {
+    fn new() -> Result<Self> {
+        let name = format!("{RUN_DIR_PREFIX}{}", &uuid::Uuid::new_v4().simple().to_string()[..12]);
+        // Không canonicalize trên Windows: đường dẫn dạng \\?\ làm engine không mở được file.
+        let base = std::env::temp_dir();
+        let base = if cfg!(windows) { base } else { base.canonicalize()? };
+        let dir = Self(base.join(name));
+        private_dir(&dir.0)?;
+        Ok(dir)
+    }
+}
+
+/// Môi trường gần như trống: không lộ token của người dùng, không nhận cờ LLAMA_* lạ.
+fn clean_env(cmd: &mut tokio::process::Command, engine_dir: &Path, run_dir: &Path) {
+    cmd.env_clear().env("HOME", run_dir).env("TMPDIR", run_dir).current_dir(run_dir);
+    if cfg!(target_os = "linux") {
+        // Thư viện CUDA nằm cạnh engine.
+        cmd.env("LD_LIBRARY_PATH", engine_dir);
+    }
+    #[cfg(windows)]
+    {
+        // Thiếu các biến này Windows không nạp được trình điều khiển GPU.
+        for key in ["SystemRoot", "SystemDrive", "windir", "ProgramData", "ProgramFiles"] {
+            if let Some(v) = std::env::var_os(key) {
+                cmd.env(key, v);
+            }
+        }
+        cmd.env("TEMP", run_dir).env("TMP", run_dir).env("LOCALAPPDATA", run_dir);
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+        cmd.creation_flags(CREATE_NO_WINDOW);
+    }
+}
+
+/// Chạy thử bộ chạy vừa cài và trả về các GPU nó thấy: (tên, bộ nhớ).
+/// Lỗi nếu nó không khởi động được, ví dụ thiếu thư viện hệ thống.
+pub async fn probe(exe: &Path) -> Result<Vec<(String, u64)>> {
+    let exe = resolve(exe).map_err(|_| Error::EngineMissing)?;
+    let dir = RunDir::new()?;
+    let engine_dir = exe.parent().unwrap_or(&exe);
+    let (mut cmd, _) =
+        sandbox::command(&Spec { exe: &exe, engine_dir, model: &exe, run_dir: &dir.0, socket: Some(&dir.0) });
+    clean_env(&mut cmd, engine_dir, &dir.0);
+    cmd.arg("--list-devices").stdin(Stdio::null()).kill_on_drop(true);
+    let out = tokio::time::timeout(PROBE_TIMEOUT, cmd.output())
+        .await
+        .map_err(|_| Error::Engine("the engine did not respond".into()))??;
+    let text = |b: &[u8]| String::from_utf8_lossy(b).into_owned();
+    if !out.status.success() {
+        let stderr = text(&out.stderr);
+        return Err(classify_exit(&out.status.to_string(), stderr.lines()));
+    }
+    Ok(format!("{}\n{}", text(&out.stdout), text(&out.stderr)).lines().filter_map(parse_device).collect())
+}
+
+/// Đường dẫn thật, vì luật sandbox khớp theo đường dẫn thật.
+fn resolve(path: &Path) -> std::io::Result<PathBuf> {
+    if cfg!(windows) {
+        path.metadata()?;
+        return std::path::absolute(path);
+    }
+    path.canonicalize()
+}
+
 type Log = Arc<Mutex<VecDeque<String>>>;
 
 pub struct LlamaServer {
     child: Child,
+    base: String,
     client: reqwest::Client,
     key: String,
     log: Log,
@@ -53,14 +118,20 @@ impl LlamaServer {
     /// Mở engine và đợi nạp xong model. Bỏ future giữa chừng sẽ tắt tiến trình.
     /// `on_spawn` được gọi ngay khi có PID, trước khi nạp model.
     pub async fn start(exe: &Path, model: &Path, context: u32, on_spawn: impl FnOnce(u32, &Path)) -> Result<Self> {
-        let exe = exe.canonicalize().map_err(|_| Error::EngineMissing)?;
-        let real_model =
-            model.canonicalize().map_err(|_| Error::InvalidFile(format!("{} (not found)", model.display())))?;
-        let run_dir = std::env::temp_dir()
-            .canonicalize()?
-            .join(format!("{RUN_DIR_PREFIX}{}", &uuid::Uuid::new_v4().simple().to_string()[..12]));
-        private_dir(&run_dir)?;
-        let guard = RunDir(run_dir.clone());
+        Self::start_on(cfg!(windows), exe, model, context, on_spawn).await
+    }
+
+    async fn start_on(
+        tcp: bool,
+        exe: &Path,
+        model: &Path,
+        context: u32,
+        on_spawn: impl FnOnce(u32, &Path),
+    ) -> Result<Self> {
+        let exe = resolve(exe).map_err(|_| Error::EngineMissing)?;
+        let real_model = resolve(model).map_err(|_| Error::InvalidFile(format!("{} (not found)", model.display())))?;
+        let guard = RunDir::new()?;
+        let run_dir = guard.0.clone();
 
         let socket = run_dir.join("e.sock");
         let key = uuid::Uuid::new_v4().simple().to_string();
@@ -72,10 +143,14 @@ impl LlamaServer {
             engine_dir: exe.parent().unwrap_or(&exe),
             model: &real_model,
             run_dir: &run_dir,
-            socket: &socket,
+            socket: (!tcp).then_some(socket.as_path()),
         });
         cmd.arg("--model").arg(&real_model);
-        cmd.arg("--host").arg(&socket);
+        if tcp {
+            cmd.args(["--host", "127.0.0.1", "--port", "0"]);
+        } else {
+            cmd.arg("--host").arg(&socket);
+        }
         cmd.arg("--api-key-file").arg(&key_file);
         cmd.args(["--ctx-size", &context.to_string(), "--parallel", "1"]);
         cmd.args(["--offline", "--no-ui", "--no-slots"]);
@@ -83,8 +158,7 @@ impl LlamaServer {
         cmd.args(["--cache-ram", "0"]);
         // Mức 4 là mức thấp nhất có ghi số lớp chạy trên GPU.
         cmd.args(["--log-verbosity", "4"]);
-        // Môi trường trống: không lộ token của người dùng, không nhận cờ LLAMA_* lạ.
-        cmd.env_clear().env("HOME", &run_dir).env("TMPDIR", &run_dir).current_dir(&run_dir);
+        clean_env(&mut cmd, exe.parent().unwrap_or(&exe), &run_dir);
         cmd.stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::piped()).kill_on_drop(true);
         let mut child = cmd.spawn()?;
         let pid = child.id().unwrap_or_default();
@@ -105,13 +179,13 @@ impl LlamaServer {
             }
         });
 
-        let client = reqwest::Client::builder()
-            .unix_socket(socket.as_path())
-            .no_proxy()
-            .build()
-            .map_err(|e| Error::Engine(e.to_string()))?;
+        let builder = reqwest::Client::builder().no_proxy();
+        #[cfg(unix)]
+        let builder = if tcp { builder } else { builder.unix_socket(socket.as_path()) };
+        let client = builder.build().map_err(|e| Error::Engine(e.to_string()))?;
         let mut server = Self {
             child,
+            base: if tcp { String::new() } else { "http://localhost".into() },
             client,
             key,
             log,
@@ -136,7 +210,13 @@ impl LlamaServer {
             if let Some(e) = self.exit_error().await {
                 return Err(e);
             }
-            if let Ok(r) = self.client.get(format!("{BASE}/health")).send().await
+            if self.base.is_empty()
+                && let Some(base) = lock(&self.log).iter().find_map(|l| parse_address(l))
+            {
+                self.base = base;
+            }
+            if !self.base.is_empty()
+                && let Ok(r) = self.client.get(format!("{}/health", self.base)).send().await
                 && r.status().is_success()
             {
                 break;
@@ -153,7 +233,7 @@ impl LlamaServer {
         }
         let props: Props = self
             .client
-            .get(format!("{BASE}/props"))
+            .get(format!("{}/props", self.base))
             .bearer_auth(&self.key)
             .send()
             .await
@@ -188,7 +268,7 @@ impl LlamaServer {
         }
         let t: Tokens = self
             .client
-            .post(format!("{BASE}/tokenize"))
+            .post(format!("{}/tokenize", self.base))
             .bearer_auth(&self.key)
             .json(&serde_json::json!({ "content": text }))
             .send()
@@ -208,7 +288,7 @@ impl LlamaServer {
         thinking: bool,
         on: impl FnMut(Delta),
     ) -> Result<Outcome> {
-        let r = chat::stream(&self.client, BASE, &self.key, turns, max_tokens, thinking, on).await;
+        let r = chat::stream(&self.client, &self.base, &self.key, turns, max_tokens, thinking, on).await;
         if r.is_err() {
             // Kết nối thường đứt trước khi hệ điều hành báo tiến trình đã thoát.
             for _ in 0..10 {
@@ -232,9 +312,28 @@ fn lock(log: &Log) -> std::sync::MutexGuard<'_, VecDeque<String>> {
 
 fn write_private(path: &Path, text: &str) -> Result<()> {
     use std::io::Write;
-    use std::os::unix::fs::OpenOptionsExt;
-    let mut f = std::fs::OpenOptions::new().write(true).create_new(true).mode(0o600).open(path)?;
+    let mut opts = std::fs::OpenOptions::new();
+    opts.write(true).create_new(true);
+    // Trên Windows, thư mục tạm của người dùng đã chỉ cho chính họ đọc.
+    #[cfg(unix)]
+    std::os::unix::fs::OpenOptionsExt::mode(&mut opts, 0o600);
+    let mut f = opts.open(path)?;
     Ok(f.write_all(text.as_bytes())?)
+}
+
+/// "... listening on http://127.0.0.1:52137". Chỉ nhận loopback.
+fn parse_address(line: &str) -> Option<String> {
+    let at = line.find("http://127.0.0.1:").filter(|_| line.contains("listening on"))?;
+    let port: String = line[at + 17..].chars().take_while(char::is_ascii_digit).collect();
+    let port: u16 = port.parse().ok().filter(|p| *p > 0)?;
+    Some(format!("http://127.0.0.1:{port}"))
+}
+
+/// "  MTL0: Apple M1 (12124 MiB, 12123 MiB free)". Mục 0 MiB là thư viện CPU, bỏ qua.
+fn parse_device(line: &str) -> Option<(String, u64)> {
+    let (head, tail) = line.strip_prefix("  ")?.rsplit_once(" (")?;
+    let mib: u64 = tail.split_once(" MiB, ")?.0.parse().ok()?;
+    Some((head.split_once(": ")?.1.into(), mib << 20)).filter(|d| d.1 > 0)
 }
 
 fn parse_offload(line: &str) -> Option<(u32, u32)> {
@@ -260,8 +359,43 @@ mod tests {
     fn reads_engine_log() {
         assert_eq!(parse_offload("load_tensors: offloaded 29/29 layers to GPU"), Some((29, 29)));
         assert_eq!(parse_offload("nothing"), None);
+        assert_eq!(
+            parse_device("  MTL0: Apple M1 (12124 MiB, 12123 MiB free)"),
+            Some(("Apple M1".into(), 12124 << 20))
+        );
+        assert_eq!(parse_device("  BLAS: Accelerate (0 MiB, 0 MiB free)"), None);
+        assert_eq!(parse_device("Available devices:"), None);
+        let up = "I srv  main: server is listening on http://127.0.0.1:52137";
+        assert_eq!(parse_address(up).as_deref(), Some("http://127.0.0.1:52137"));
+        assert_eq!(parse_address("server is listening on http://0.0.0.0:80"), None);
+        assert_eq!(parse_address("see http://127.0.0.1:80"), None);
         let oom = ["ok", "ggml_metal: error: failed to allocate buffer", "exiting due to error"];
         assert!(matches!(classify_exit("exit status: 1", oom.into_iter()), Error::OutOfMemory(_)));
         assert!(matches!(classify_exit("signal: 9", ["ok"].into_iter()), Error::EngineExited(m) if m == "signal: 9"));
+    }
+
+    /// Kênh của Windows, chạy thử ở đây với engine thật:
+    /// GEARO_ENGINE=<llama-server> GEARO_MODEL=<file.gguf> cargo test -p gfw-inference -- --ignored
+    #[tokio::test]
+    #[ignore = "cần engine và model thật"]
+    async fn loopback_channel_with_a_real_engine() {
+        let path = |k: &str| PathBuf::from(std::env::var(k).unwrap());
+        let (exe, model) = (path("GEARO_ENGINE"), path("GEARO_MODEL"));
+        println!("thiết bị: {:?}", probe(&exe).await.unwrap());
+        let mut s = LlamaServer::start_on(true, &exe, &model, 2048, |_, _| {}).await.unwrap();
+        assert!(s.base.starts_with("http://127.0.0.1:"));
+        let bare = s.client.post(format!("{}/tokenize", s.base)).body("{}").send().await.unwrap();
+        assert_eq!(bare.status(), 401, "không có khóa thì không được phục vụ");
+        let turns = [Turn { role: "user", content: "Xin chào".into() }];
+        let mut text = String::new();
+        s.chat(&turns, 32, false, |d| {
+            if let Delta::Text(t) = d {
+                text += &t;
+            }
+        })
+        .await
+        .unwrap();
+        assert!(!text.is_empty());
+        s.shutdown().await;
     }
 }

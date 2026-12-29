@@ -8,7 +8,8 @@ use tokio::process::Command;
 pub enum Isolation {
     /// Kernel chặn mạng và giới hạn file.
     Enforced,
-    /// Chưa có sandbox trên nền tảng này; engine chỉ nghe Unix socket riêng tư.
+    /// Chưa có sandbox trên nền tảng này; engine chỉ nghe Unix socket riêng tư,
+    /// hoặc cổng loopback có khóa trên Windows.
     SocketOnly,
 }
 
@@ -17,14 +18,14 @@ pub struct Spec<'a> {
     pub engine_dir: &'a Path,
     pub model: &'a Path,
     pub run_dir: &'a Path,
-    pub socket: &'a Path,
+    /// `None` khi engine nghe trên một cổng loopback thay cho Unix socket.
+    pub socket: Option<&'a Path>,
 }
 
 #[cfg(target_os = "macos")]
 const PROFILE: &str = r#"(version 1)
 (allow default)
 (deny network*)
-(allow network* (local unix-socket (path-literal (param "SOCKET"))))
 (deny process-exec*)
 (allow process-exec* (literal (param "EXE")))
 (deny file-write*)
@@ -32,6 +33,12 @@ const PROFILE: &str = r#"(version 1)
 (deny file-read-data (subpath "/Users") (subpath "/Volumes"))
 (allow file-read-data (subpath (param "ENGINE")) (literal (param "MODEL")))
 "#;
+
+#[cfg(target_os = "macos")]
+const SOCKET_RULE: &str = "(allow network* (local unix-socket (path-literal (param \"SOCKET\"))))\n";
+/// Chỉ nhận kết nối tới; engine vẫn không gọi đi đâu được.
+#[cfg(target_os = "macos")]
+const PORT_RULE: &str = "(allow network-bind network-inbound (local ip \"localhost:*\"))\n";
 
 /// Cache shader Metal của người dùng. Không ghi được vào đây thì mỗi lần mở engine
 /// phải biên dịch lại shader, mất hơn 10 giây trên M1.
@@ -49,7 +56,7 @@ pub fn command(spec: &Spec) -> (Command, Isolation) {
     {
         let mut cmd = Command::new("/usr/bin/sandbox-exec");
         for (key, path) in [
-            ("SOCKET", spec.socket),
+            ("SOCKET", spec.socket.unwrap_or(spec.run_dir)),
             ("EXE", spec.exe),
             ("RUN", spec.run_dir),
             ("ENGINE", spec.engine_dir),
@@ -60,7 +67,8 @@ pub fn command(spec: &Spec) -> (Command, Isolation) {
             arg.push(path);
             cmd.arg("-D").arg(arg);
         }
-        cmd.arg("-p").arg(PROFILE).arg(spec.exe);
+        let rule = if spec.socket.is_some() { SOCKET_RULE } else { PORT_RULE };
+        cmd.arg("-p").arg(format!("{PROFILE}{rule}")).arg(spec.exe);
         (cmd, Isolation::Enforced)
     }
     #[cfg(not(target_os = "macos"))]
@@ -81,7 +89,7 @@ mod tests {
             engine_dir: Path::new("/usr/lib"),
             model: Path::new("/nonexistent"),
             run_dir,
-            socket: &socket,
+            socket: Some(&socket),
         };
         command(&spec).0.args(args).output().await.unwrap()
     }

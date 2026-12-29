@@ -45,6 +45,8 @@ pub enum Command {
     ImportModel(PathBuf),
     SelectModel(String),
     DeleteModel(String),
+    SelectEngine(String),
+    DeleteEngine(String),
     /// Tắt engine để trả lại bộ nhớ.
     Unload,
     Change(Setting),
@@ -96,6 +98,9 @@ pub enum Event {
 pub struct Status {
     pub engine: Engine,
     pub engine_installed: bool,
+    /// Bộ chạy đang dùng hoặc sẽ cài, theo máy này.
+    pub engine_id: Option<String>,
+    pub installed_engines: Vec<String>,
     pub engine_memory: u64,
     pub memory_used: u64,
     pub memory_total: u64,
@@ -274,6 +279,8 @@ fn run(service: &Service, s: &Shared, events: &mpsc::Sender<Event>, command: Com
         }
         Command::SelectModel(id) => service.select_model(&id),
         Command::DeleteModel(id) => service.delete_model(&id),
+        Command::SelectEngine(id) => service.select_engine(&id),
+        Command::DeleteEngine(id) => service.delete_engine(&id),
         Command::Unload => {
             service.unload();
             Ok(())
@@ -328,9 +335,17 @@ impl Pump {
         let settings = lock(&inner.settings).clone();
 
         let recommended =
-            gfw_models::recommend(&catalog().models, live.hardware.ram, live.free_disk, settings.context_tokens);
+            gfw_models::select::recommend(&catalog().models, &live.hardware, live.free_disk, settings.context_tokens);
+        let engine = inner.engine_entry();
+        let engines = catalog().engines_for(&live.hardware);
         let status = Status {
-            engine_installed: inner.engine_exe().is_some(),
+            engine_installed: engine.is_some_and(|e| inner.engine_installed(e).is_some()),
+            engine_id: engine.map(|e| e.id.clone()),
+            installed_engines: engines
+                .into_iter()
+                .filter(|e| inner.engine_installed(e).is_some())
+                .map(|e| e.id.clone())
+                .collect(),
             engine_memory: round(live.engine_memory),
             memory_used: round(live.memory_used),
             memory_total: live.memory_total,

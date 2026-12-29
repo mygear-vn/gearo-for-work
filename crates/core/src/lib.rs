@@ -44,6 +44,8 @@ pub enum Error {
     EngineExited(String),
     #[error("out of memory: {0}")]
     OutOfMemory(String),
+    #[error("engine does not work here: {0}")]
+    EngineUnusable(String),
     #[error("engine: {0}")]
     Engine(String),
     #[error("message needs {need} tokens, context has {limit}")]
@@ -95,6 +97,10 @@ impl Error {
                     "The AI engine is not installed. Open Models to install it.",
                 )
                 .into(),
+            Error::EngineUnusable(d) => lang.pick(
+                format!("Bộ chạy này không chạy được trên máy. Mở Models để cài bộ chạy kế tiếp. ({d})"),
+                format!("This engine does not work on this computer. Open Models to install the next one. ({d})"),
+            ),
             Error::ModelMissing => lang
                 .pick(
                     "Chưa chọn model. Mở mục Models để tải hoặc chọn một model.",
@@ -236,6 +242,10 @@ pub struct Settings {
     pub thinking: bool,
     pub models_dir: Option<PathBuf>,
     pub active_model: Option<String>,
+    /// Bộ chạy người dùng tự chọn. `None` là để ứng dụng chọn theo máy.
+    pub engine: Option<String>,
+    /// Bộ chạy đã cài nhưng chạy thử không được trên máy này.
+    pub failed_engines: Vec<String>,
 }
 
 impl Default for Settings {
@@ -249,6 +259,8 @@ impl Default for Settings {
             thinking: false,
             models_dir: None,
             active_model: None,
+            engine: None,
+            failed_engines: vec![],
         }
     }
 }

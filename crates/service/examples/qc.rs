@@ -45,7 +45,7 @@ fn engine_pid(data: &str) -> u32 {
 }
 
 fn setup(s: &Service) {
-    let engine = catalog().engine_for_this_machine().expect("nền tảng được hỗ trợ");
+    let engine = s.engine_entry().expect("nền tảng được hỗ trợ");
     s.download(&engine.id);
     wait(s, "tải engine", 120, |l| !l.transfers.contains_key(&engine.id));
     assert!(s.engine_installed());
