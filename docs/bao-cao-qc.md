@@ -71,7 +71,7 @@ PASS: chat khi khóa ngoại tuyến không có socket IP; nhớ lượt trướ
 
 Kết quả này đo trước khi thêm phần chọn engine; `qc.rs` chưa chạy lại trọn bộ sau đó.
 
-Tự động (sau khi thêm tài liệu): 55 test Rust và 12 test Swift đạt, clippy không cảnh báo, kiểm tra ranh giới đạt. Kênh loopback dùng cho Windows đã thử với engine thật trên macOS.
+Tự động (sau khi thêm tài liệu): 56 test Rust và 12 test Swift đạt, clippy không cảnh báo, kiểm tra ranh giới đạt. Kênh loopback dùng cho Windows đã thử với engine thật trên macOS.
 
 ## Gõ tiếng Việt
 
@@ -85,3 +85,20 @@ Tự động (sau khi thêm tài liệu): 55 test Rust và 12 test Swift đạt,
 - `cargo audit`: không có lỗ hổng đã biết. Trước đó `zip` 8.6 có 8 cảnh báo; đã nâng lên 9.10.1. Sáu thư viện ngừng bảo trì: `chrono`, `paste`, `ttf-parser`, `zbus_names`, `zvariant`, `zvariant_derive`. `chrono` do `desktop` dùng trực tiếp để in giờ địa phương trong nhật ký; nên thay khi có lựa chọn ổn định.
 - Quét secret bằng biểu thức tìm kiếm trước khi commit: không thấy. Gitleaks chỉ cấu hình trong CI, chưa chạy.
 - CI chưa chạy lần nào vì repo chưa có remote.
+
+## Sau khi thêm tài liệu và tăng tốc (29/12/2026, M1 16 GB, macOS 27.0)
+
+App đóng gói, máy đang mở các ứng dụng khác.
+
+| Chỉ số | Kết quả |
+|---|---|
+| Mở app, đã mở trước đó | 425, 433, 391 ms |
+| Lần mở đầu sau khi build | 1222 ms, chưa đạt mục tiêu 1 s |
+| RSS lúc để yên | giao diện 113 MB, lõi 13 MB |
+| CPU giao diện lúc để yên | 0,06 s trong 10 s |
+
+Chưa đo lại khung hình khi chat và khi cuộn danh sách tài liệu dài.
+
+Hỏi đáp thật với Gemma 4 E4B trên 4 tài liệu mẫu: 4 trong 5 câu đúng, dẫn đúng nguồn, gồm một câu không có trong tài liệu và app nói đúng là không tìm thấy. Câu sai: "ngan sach marketing nam 2027" gõ không dấu. App tìm đúng trang chiếu và nêu đúng số tiền, nhưng model kết luận là không tìm thấy vì trang đó không ghi năm. Bộ câu hỏi quá nhỏ để coi là đánh giá chất lượng.
+
+Đã sửa: lệnh đổi cài đặt hoặc xóa gửi ngay trước khi thoát từng bị bỏ. Có test tự động, đã xác nhận test thất bại với mã cũ.

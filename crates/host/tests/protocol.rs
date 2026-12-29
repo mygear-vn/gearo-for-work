@@ -164,3 +164,25 @@ fn documents_belong_to_the_open_workspace() {
     assert!(std::fs::read_to_string(csv).unwrap().contains("document.added"));
     core.close();
 }
+
+/// Đổi cài đặt hoặc xóa rồi thoát ngay: thay đổi phải được giữ.
+#[test]
+fn changes_sent_just_before_closing_are_kept() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut core = Core::start(dir.path());
+    core.send(r#"{"cmd":"createWorkspace","arg":"Tạm"}"#);
+    let made = core.until(|v| v["type"] == "library" && v["workspaces"].as_array().unwrap().len() == 2);
+    let id = made["workspaces"][1]["id"].as_str().unwrap().to_string();
+    core.send(&format!(r#"{{"cmd":"deleteWorkspace","arg":"{id}"}}"#));
+    for i in 0..20 {
+        core.send(&format!(r#"{{"cmd":"change","arg":{{"key":"uiScale","value":{}}}}}"#, 100 + i));
+    }
+    core.send(r#"{"cmd":"change","arg":{"key":"theme","value":"light"}}"#);
+    core.close();
+
+    let again = Core::start(dir.path());
+    let s = again.until(kind("settings"));
+    assert!(s["theme"] == "light" && s["uiScale"] == 119, "{s}");
+    assert_eq!(again.until(kind("library"))["workspaces"].as_array().unwrap().len(), 1);
+    again.close();
+}

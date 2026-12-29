@@ -68,6 +68,37 @@ pub enum Command {
     DeleteWorkspace(String),
 }
 
+impl Command {
+    /// Ghi hoặc xóa dữ liệu trong chốc lát. Bỏ những lệnh này khi đóng là người dùng tưởng đã xóa mà dữ liệu vẫn còn.
+    const fn is_quick_change(&self) -> bool {
+        match self {
+            Self::DeleteConversation(_)
+            | Self::DiscardDownload(_)
+            | Self::SelectModel(_)
+            | Self::DeleteModel(_)
+            | Self::SelectEngine(_)
+            | Self::DeleteEngine(_)
+            | Self::Change(_)
+            | Self::DeleteDocument(_)
+            | Self::CreateWorkspace(_)
+            | Self::RenameWorkspace { .. }
+            | Self::SelectWorkspace(_)
+            | Self::DeleteWorkspace(_) => true,
+            Self::OpenConversation(_)
+            | Self::Send { .. }
+            | Self::EditAndResend { .. }
+            | Self::Regenerate(_)
+            | Self::Download(_)
+            | Self::PauseDownload(_)
+            | Self::ImportModel(_)
+            | Self::Unload
+            | Self::LoadAudit
+            | Self::ExportAudit(_)
+            | Self::AddDocuments(_) => false,
+        }
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Deserialize)]
 #[serde(tag = "key", content = "value", rename_all = "camelCase")]
 pub enum Setting {
@@ -228,7 +259,7 @@ impl Drop for Client {
 
 /// Chạy dịch vụ ở luồng riêng. Trả về ngay; kết quả mở dữ liệu tới qua `Event`.
 pub fn start(paths: Paths) -> (Client, mpsc::Receiver<Event>) {
-    let (tx, mut commands) = mpsc::channel(COMMANDS);
+    let (tx, mut commands) = mpsc::channel::<Command>(COMMANDS);
     let (events, rx) = mpsc::channel(EVENTS);
     let shared = Arc::new(Shared::default());
     let s = shared.clone();
@@ -248,11 +279,11 @@ pub fn start(paths: Paths) -> (Client, mpsc::Receiver<Event>) {
             std::thread::spawn(move || Pump::default().run(&inner, &s, &events))
         };
         while let Some(command) = commands.blocking_recv() {
-            // Lệnh còn xếp hàng khi đóng ứng dụng bị bỏ, để đóng ngay.
-            if s.closing() || run(&service, &s, &events, command).is_err() {
-                break;
+            // Đang đóng thì bỏ việc dài, nhưng vẫn làm nốt thay đổi và lệnh xóa đã xếp hàng.
+            if !s.closing() || command.is_quick_change() {
+                let _ = run(&service, &s, &events, command);
+                s.wake();
             }
-            s.wake();
         }
         s.close();
         let _ = pump.join();
