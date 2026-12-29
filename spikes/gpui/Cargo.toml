@@ -1,0 +1,33 @@
+# Bản thử kỹ thuật GPUI. Workspace riêng: không crate nào của sản phẩm phụ thuộc vào đây.
+[workspace]
+
+[package]
+name = "gpui-spike"
+version = "0.0.0"
+edition = "2024"
+publish = false
+license = "MIT"
+
+[dependencies]
+gpui-kit = { version = "=1.2.0", features = ["profiler"] }
+# Máy build không có Xcode đầy đủ nên biên dịch shader lúc chạy thay vì lúc build.
+gpui_platform = { version = "=0.3.0", features = ["runtime_shaders"] }
+hayro = "=0.10.0"
+image = { version = "0.25", default-features = false }
+
+[dev-dependencies]
+gpui-kit = { version = "=1.2.0", features = ["profiler", "test-support"] }
+zed-xim-ctext = "=0.3.0"
+
+[profile.dev]
+debug = "line-tables-only"
+[profile.dev.package."*"]
+debug = false
+opt-level = 1
+[profile.release]
+lto = "thin"
+codegen-units = 8
+strip = "symbols"
+
+[patch.crates-io]
+zed-xim-ctext = { path = "patches/zed-xim-ctext" }

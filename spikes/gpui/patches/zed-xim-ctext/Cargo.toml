@@ -1,0 +1,19 @@
+# Mã nguồn nguyên bản của xim-ctext 0.5.1 (MIT, https://github.com/Riey/xim-rs), chỉ đổi tên và
+# số phiên bản để thay cho zed-xim-ctext 0.3.0. Bản 0.3.0 làm mất chữ cái cuối khi gõ Telex
+# qua IBus trên X11 (zed-industries/gpui#220). Xóa bản vá này khi GPUI dùng bản đã sửa.
+[package]
+name = "zed-xim-ctext"
+version = "0.3.0"
+edition = "2024"
+license = "MIT"
+publish = false
+
+[features]
+default = ["std"]
+std = []
+
+[lib]
+name = "xim_ctext"
+
+[dependencies]
+encoding_rs = "0.8.35"
