@@ -16,10 +16,14 @@ gfw-security = { path = "crates/security" }
 gfw-storage = { path = "crates/storage" }
 gfw-models = { path = "crates/models" }
 gfw-inference = { path = "crates/inference" }
+gfw-documents = { path = "crates/documents" }
 gfw-service = { path = "crates/service" }
 
+calamine = "0.41"
 flate2 = "1"
 futures-util = "0.3"
+pdf-extract = "0.12"
+quick-xml = "0.43"
 reqwest = { version = "0.13.5", default-features = false, features = ["rustls", "stream", "json"] }
 rusqlite = { version = "0.44", features = ["bundled"] }
 serde = { version = "1", features = ["derive"] }
@@ -31,6 +35,7 @@ tempfile = "3"
 thiserror = "2"
 tokio = { version = "1.55", features = ["rt-multi-thread", "macros", "process", "sync", "time", "fs", "io-util", "net"] }
 tokio-util = "0.7"
+unicode-normalization = "0.1"
 url = "2"
 zip = { version = "9.0.5", default-features = false, features = ["deflate"] }
 uuid = { version = "1", features = ["v4"] }

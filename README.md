@@ -15,7 +15,7 @@
 - Khóa ngoại tuyến: từ chối mọi kết nối ra ngoài.
 - Tiếng Việt và tiếng Anh, nền tối và sáng, cỡ chữ 100–200%.
 
-Tài liệu, agent, cuộc họp và tạo ảnh nằm ở các mốc sau, xem [lộ trình](ROADMAP.md).
+Trên macOS còn có không gian làm việc và hỏi đáp có trích dẫn trên PDF, Word, Excel, PowerPoint. Bản quét chưa đọc được. Agent, cuộc họp và tạo ảnh nằm ở các mốc sau, xem [lộ trình](ROADMAP.md).
 
 ## Chạy từ mã nguồn
 

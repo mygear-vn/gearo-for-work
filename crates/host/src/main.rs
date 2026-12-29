@@ -11,12 +11,12 @@ use gfw_service::bus::{self, Command};
 use std::io::{BufRead, Write};
 use std::sync::{Arc, Mutex};
 
-const PROTOCOL: u32 = 1;
+const PROTOCOL: u32 = 2;
 /// Dài hơn mọi tin nhắn hợp lệ; chặn một dòng hỏng ăn hết bộ nhớ.
 const MAX_LINE: u64 = 16 << 20;
 
 fn main() {
-    if gfw_service::guard::main() {
+    if gfw_service::documents::main() || gfw_service::guard::main() {
         return;
     }
     let Some(paths) = Paths::standard() else {

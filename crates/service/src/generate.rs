@@ -1,10 +1,12 @@
 //! Một lượt trả lời: bật engine nếu cần, cắt lịch sử cho vừa ngữ cảnh, stream và lưu.
 
+use crate::documents::{RULES, with_passages};
 use crate::{Engine, Inner, guard, lock};
 use gfw_core::{Error, Result};
 use gfw_inference::chat::{Delta, Turn};
-use gfw_inference::llama::LlamaServer;
-use gfw_storage::{Metrics, ModelRecord, Role, Status};
+use gfw_inference::llama::{LlamaServer, Load};
+use gfw_models::catalog;
+use gfw_storage::{Metrics, ModelRecord, Passage, Role, Status};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 use tokio_util::sync::CancellationToken;
@@ -77,7 +79,12 @@ impl Inner {
             }
         });
 
-        let (turns, used, dropped) = self.fit_context(server, conversation, message_id).await?;
+        let passages = self.passages(server, conversation, message_id).await?;
+        if let Some(p) = &passages {
+            self.storage.set_sources(message_id, p)?;
+            self.live(|l| l.revision += 1);
+        }
+        let (turns, used, dropped) = self.fit_context(server, conversation, message_id, passages.as_deref()).await?;
         self.live(|l| {
             if let Some(g) = &mut l.generation {
                 g.dropped = dropped;
@@ -131,12 +138,26 @@ impl Inner {
     async fn load(&self, model: &ModelRecord, context: u32) -> Result<LlamaServer> {
         self.live(|l| l.engine = Engine::Loading);
         let exe = self.engine_exe().ok_or(Error::EngineMissing)?;
-        let server = LlamaServer::start(&exe, &model.path, context, |pid, run_dir| {
+        let entry = catalog().model(&model.id);
+        let beside = |file: &str| model.path.with_file_name(file);
+        let mut load = Load {
+            model: &model.path,
+            parts: entry.into_iter().flat_map(|e| &e.parts).map(|p| beside(&p.file)).collect(),
+            draft: entry.and_then(|e| e.draft.as_ref()).map(|p| beside(&p.file)).filter(|p| p.is_file()),
+            context,
+        };
+        let watch = |pid: u32, run_dir: &std::path::Path| {
             let engine = format!("{pid}\n{}", run_dir.display());
             *lock(&self.guard) = guard::Guard::watch(&engine);
             let _ = std::fs::write(self.pid_file(), engine);
-        })
-        .await?;
+        };
+        let mut started = LlamaServer::start(&exe, &load, watch).await;
+        // Phần tăng tốc hỏng hay không đủ chỗ thì vẫn trả lời được, chỉ chậm hơn.
+        if let (Err(e), Some(_)) = (&started, load.draft.take()) {
+            self.audit("engine.draft_skipped", &format!("{}: {e}", model.name));
+            started = LlamaServer::start(&exe, &load, watch).await;
+        }
+        let server = started?;
         self.audit("engine.started", &format!("{} isolation={:?}", model.name, server.isolation));
         Ok(server)
     }
@@ -147,14 +168,21 @@ impl Inner {
         server: &LlamaServer,
         conversation: &str,
         upto: i64,
+        passages: Option<&[Passage]>,
     ) -> Result<(Vec<Turn>, usize, usize)> {
         let history: Vec<_> =
             self.storage.messages(conversation)?.into_iter().filter(|m| m.id < upto && !m.content.is_empty()).collect();
         let limit = server.context - (server.context / 4).min(1024);
-        let mut used = server.count_tokens(SYSTEM).await? + TURN_OVERHEAD;
+        let system = if passages.is_some() { format!("{SYSTEM}\n\n{RULES}") } else { SYSTEM.to_string() };
+        let mut used = server.count_tokens(&system).await? + TURN_OVERHEAD;
         let mut turns = Vec::new();
         for (i, m) in history.iter().rev().enumerate() {
-            let need = server.count_tokens(&m.content).await? + TURN_OVERHEAD;
+            let content = match passages {
+                // Chỉ câu hỏi đang trả lời mới mang theo đoạn trích.
+                Some(p) if i == 0 => with_passages(&m.content, p),
+                _ => m.content.clone(),
+            };
+            let need = server.count_tokens(&content).await? + TURN_OVERHEAD;
             if used + need > limit {
                 if i == 0 {
                     return Err(Error::ContextFull { need, limit: limit - used });
@@ -163,14 +191,14 @@ impl Inner {
             }
             used += need;
             let role = if m.role == Role::User { "user" } else { "assistant" };
-            turns.push(Turn { role, content: m.content.clone() });
+            turns.push(Turn { role, content });
         }
         // Lịch sử gửi đi phải bắt đầu bằng lượt của người dùng.
         while turns.last().is_some_and(|t| t.role == "assistant") {
             turns.pop();
         }
         let dropped = history.len() - turns.len();
-        turns.push(Turn { role: "system", content: SYSTEM.into() });
+        turns.push(Turn { role: "system", content: system });
         turns.reverse();
         Ok((turns, used, dropped))
     }

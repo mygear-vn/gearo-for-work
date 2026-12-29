@@ -71,7 +71,7 @@ PASS: chat khi khóa ngoại tuyến không có socket IP; nhớ lượt trướ
 
 Kết quả này đo trước khi thêm phần chọn engine; `qc.rs` chưa chạy lại trọn bộ sau đó.
 
-Tự động: 42 test Rust và 10 test Swift đạt, clippy không cảnh báo, kiểm tra ranh giới đạt. Kênh loopback dùng cho Windows đã thử với engine thật trên macOS.
+Tự động (sau khi thêm tài liệu): 55 test Rust và 12 test Swift đạt, clippy không cảnh báo, kiểm tra ranh giới đạt. Kênh loopback dùng cho Windows đã thử với engine thật trên macOS.
 
 ## Gõ tiếng Việt
 

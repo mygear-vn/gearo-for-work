@@ -9,7 +9,7 @@ use crate::{Engine, Inner, Phase, Service, Transfer, lock};
 use gfw_core::{Error, Lang, Paths, Result, Settings, ThemeChoice};
 use gfw_models::catalog;
 use gfw_models::hardware::Hardware;
-use gfw_storage::{AuditEntry, Conversation, Message, ModelRecord};
+use gfw_storage::{AuditEntry, Conversation, Document, Message, ModelRecord, Workspace};
 use serde::Deserialize;
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -54,6 +54,18 @@ pub enum Command {
     Unload,
     Change(Setting),
     LoadAudit,
+    /// Ghi toàn bộ nhật ký ra một file CSV.
+    ExportAudit(PathBuf),
+    /// File hoặc thư mục, thêm vào không gian đang mở.
+    AddDocuments(Vec<PathBuf>),
+    DeleteDocument(String),
+    CreateWorkspace(String),
+    RenameWorkspace {
+        id: String,
+        name: String,
+    },
+    SelectWorkspace(String),
+    DeleteWorkspace(String),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Deserialize)]
@@ -65,13 +77,17 @@ pub enum Setting {
     OfflineLock(bool),
     ContextTokens(u32),
     Thinking(bool),
+    UseDocuments(bool),
 }
 
 #[derive(Debug)]
 pub enum Event {
     Settings(Settings),
     Status(Box<Status>),
+    /// Dữ liệu của không gian đang mở, cùng danh sách không gian và model.
     Library {
+        workspaces: Vec<Workspace>,
+        documents: Vec<Document>,
         conversations: Vec<Conversation>,
         models: Vec<ModelRecord>,
     },
@@ -110,9 +126,13 @@ pub struct Status {
     pub memory_total: u64,
     pub transfers: HashMap<String, Transfer>,
     pub importing: bool,
+    /// Số tài liệu đang chờ đọc.
+    pub reading: usize,
     pub hardware: Hardware,
     pub free_disk: u64,
     pub recommended: Option<String>,
+    /// Model đã có nhưng thiếu phần tăng tốc.
+    pub unboosted: Vec<String>,
     pub models_dir: PathBuf,
     /// Cuộc trò chuyện đang được trả lời.
     pub generating: Option<String>,
@@ -296,11 +316,32 @@ fn run(service: &Service, s: &Shared, events: &mpsc::Sender<Event>, command: Com
             Setting::OfflineLock(v) => c.offline_lock = v,
             Setting::ContextTokens(v) => c.context_tokens = v,
             Setting::Thinking(v) => c.thinking = v,
+            Setting::UseDocuments(v) => c.use_documents = v,
         }),
         Command::LoadAudit => match service.audit_log() {
             Ok(log) => return s.deliver(events, Event::Audit(log)),
             Err(e) => Err(e),
         },
+        Command::ExportAudit(path) => service.export_audit(&path),
+        Command::AddDocuments(paths) => {
+            service.add_documents(paths);
+            Ok(())
+        }
+        Command::DeleteDocument(id) => service.delete_document(&id),
+        Command::RenameWorkspace { id, name } => service.rename_workspace(&id, &name),
+        // Cuộc trò chuyện đang mở thuộc không gian cũ.
+        Command::CreateWorkspace(name) => {
+            *lock(&s.open) = None;
+            service.create_workspace(&name)
+        }
+        Command::SelectWorkspace(id) => {
+            *lock(&s.open) = None;
+            service.select_workspace(&id)
+        }
+        Command::DeleteWorkspace(id) => {
+            *lock(&s.open) = None;
+            service.delete_workspace(&id)
+        }
     };
     match result {
         Ok(()) => Ok(()),
@@ -355,16 +396,18 @@ impl Pump {
             memory_total: live.memory_total,
             free_disk: round(live.free_disk),
             recommended: recommended.map(|m| m.id.clone()),
+            unboosted: inner.unboosted(),
             models_dir: inner.models_dir(),
             generating: live.generation.as_ref().map(|g| g.conversation.clone()),
             engine: live.engine,
             transfers: live.transfers,
             importing: live.importing,
+            reading: live.reading,
             hardware: live.hardware,
         };
         if self.settings.as_ref() != Some(&settings) {
             self.settings = Some(settings.clone());
-            s.deliver(tx, Event::Settings(settings))?;
+            s.deliver(tx, Event::Settings(settings.clone()))?;
         }
         if self.status.as_ref() != Some(&status) {
             self.status = Some(status.clone());
@@ -374,14 +417,16 @@ impl Pump {
         let changed = self.revision != Some(live.revision);
         if changed {
             self.revision = Some(live.revision);
-            let library = inner.storage.conversations().and_then(|c| Ok((c, inner.storage.models()?)));
-            s.deliver(
-                tx,
-                match library {
-                    Ok((conversations, models)) => Event::Library { conversations, models },
-                    Err(e) => Event::Failed(Arc::new(e)),
-                },
-            )?;
+            let load = || {
+                let (db, w) = (&inner.storage, &settings.workspace);
+                Ok(Event::Library {
+                    workspaces: db.workspaces()?,
+                    documents: db.documents(w)?,
+                    conversations: db.conversations(w)?,
+                    models: db.models()?,
+                })
+            };
+            s.deliver(tx, load().unwrap_or_else(|e: Error| Event::Failed(Arc::new(e))))?;
         }
 
         let writing = live.generation.filter(|g| Some(&g.conversation) == open.as_ref());
@@ -476,7 +521,7 @@ mod tests {
         let (_dir, client, mut rx) = open();
         until(&mut rx, |e| matches!(e, Event::Library { .. }).then_some(()));
         let inner = client.shared.inner.get().unwrap().upgrade().unwrap();
-        let conversation = inner.storage.create_conversation("test").unwrap();
+        let conversation = inner.storage.create_conversation("default", "test").unwrap();
         let id = inner.storage.add_message(&conversation, Role::Assistant, "", Saved::Streaming, None).unwrap();
         inner.live(|l| {
             l.revision += 1;

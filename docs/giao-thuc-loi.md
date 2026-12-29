@@ -1,10 +1,10 @@
-# Giao thức của lõi (phiên bản 1)
+# Giao thức của lõi (phiên bản 2)
 
 `gearo-core` là lõi của các giao diện native. Giao diện mở nó làm tiến trình con, ghi lệnh vào stdin và đọc sự kiện ở stdout. Mỗi dòng là một đối tượng JSON, UTF-8, kết thúc bằng `\n`. stderr chỉ để chẩn đoán.
 
 ## Vòng đời
 
-1. Dòng đầu tiên lõi gửi là `{"type":"hello","protocol":1,"version":"0.1.0"}`. `protocol` khác số mình biết thì giao diện phải báo lỗi và dừng.
+1. Dòng đầu tiên lõi gửi là `{"type":"hello","protocol":2,"version":"0.1.0"}`. `protocol` khác số mình biết thì giao diện phải báo lỗi và dừng.
 2. Lõi gửi ngay `settings`, `status`, `library`.
 3. Giao diện đóng stdin khi muốn thoát, rồi đợi lõi kết thúc. Lõi ghi nốt câu trả lời dở và tắt engine. Giao diện sập cũng làm stdin đóng.
 4. Lõi kết thúc khi stdin còn mở nghĩa là nó đã sập: giữ nguyên màn hình, cho người dùng khởi động lại. Engine được một tiến trình canh tắt theo.
@@ -26,9 +26,14 @@ Thư mục dữ liệu chỉ mở được bởi một lõi; lõi thứ hai tr�
 | `importModel` | đường dẫn file GGUF |
 | `selectModel`, `deleteModel`, `selectEngine`, `deleteEngine` | id |
 | `unload`, `loadAudit` | không có |
-| `change` | `{"key": "lang"｜"theme"｜"uiScale"｜"offlineLock"｜"contextTokens"｜"thinking", "value": …}` |
+| `exportAudit` | đường dẫn file CSV sẽ ghi |
+| `addDocuments` | danh sách đường dẫn file hoặc thư mục |
+| `deleteDocument`, `selectWorkspace`, `deleteWorkspace` | id |
+| `createWorkspace` | tên |
+| `renameWorkspace` | `{"id": …, "name": …}` |
+| `change` | `{"key": "lang"｜"theme"｜"uiScale"｜"offlineLock"｜"contextTokens"｜"thinking"｜"useDocuments", "value": …}` |
 
-Giao diện phải hỏi người dùng trước khi gửi `download`, `deleteModel`, `deleteConversation`. Lõi không tự hỏi.
+Giao diện phải hỏi người dùng trước khi gửi `download`, `deleteModel`, `deleteConversation`, `deleteDocument`, `deleteWorkspace`. Lõi không tự hỏi.
 
 ## Sự kiện
 
@@ -36,8 +41,8 @@ Giao diện phải hỏi người dùng trước khi gửi `download`, `deleteMo
 |---|---|
 | `settings` | Mọi cài đặt; kèm `status` khi câu chữ đổi theo |
 | `status` | Máy, bộ nhớ, engine, danh mục model, tiến độ tải |
-| `library` | `conversations`, `models` đã có trên máy |
-| `conversation` | `id` và toàn bộ `messages` của cuộc đang mở |
+| `library` | `workspaces`, `documents` và `conversations` của không gian đang mở, `models` đã có trên máy |
+| `conversation` | `id` và toàn bộ `messages` của cuộc đang mở. `sources` của tin: null khi không hỏi tài liệu, rỗng khi không tìm thấy |
 | `text` | `message`, `append` (chữ nối thêm), `thinking`, `dropped` (số tin cũ bị lược) |
 | `sendRejected` | `text` trả về ô nhập nguyên văn, kèm `error` |
 | `failed` | `error`: việc vừa làm không thành |

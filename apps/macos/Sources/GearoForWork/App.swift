@@ -100,7 +100,8 @@ struct AppCommands: Commands {
         }
         CommandGroup(after: .sidebar) {
             Button("Chat") { store.page = .chat }.keyboardShortcut("1")
-            Button("Models") { store.page = .models }.keyboardShortcut("2")
+            Button(store.t("Tài liệu", "Documents")) { store.page = .documents }.keyboardShortcut("2")
+            Button("Models") { store.page = .models }.keyboardShortcut("3")
             Button(store.t("Dừng trả lời", "Stop answering")) { store.send(.stop) }
                 .keyboardShortcut(".").disabled(!store.writing)
         }

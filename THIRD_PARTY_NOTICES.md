@@ -42,16 +42,18 @@ File này do `scripts/licenses.py` sinh ra, đừng sửa tay.
 | Qwen3 8B Q4_K_M | Apache-2.0 | https://huggingface.co/Qwen/Qwen3-8B-GGUF/resolve/7c41481f57cb95916b40956ab2f0b139b296d974/Qwen3-8B-Q4_K_M.gguf | `d98cdcbd03e17ce47681435b5150e34c1417f50b5c0019dd560e4882c5745785` |
 | Gemma 4 E4B Q4_0 QAT | Apache-2.0 | https://huggingface.co/google/gemma-4-E4B-it-qat-q4_0-gguf/resolve/4b4a2c1d584be7264f87aac328a1bc739ce81b6c/gemma-4-E4B_q4_0-it.gguf | `676c35070db6dbe52f93e9c864ee0fba4eddea94b9c875d9cb10daff453fbaee` |
 | Gemma 4 12B Q4_0 QAT | Apache-2.0 | https://huggingface.co/google/gemma-4-12B-it-qat-q4_0-gguf/resolve/29d097773436b69ff9feafd636ab4cf873786537/gemma-4-12b-it-qat-q4_0.gguf | `93567e57a8fe10b23569b9d9ec38cd005deedf71e29477c421a4b83f418a538b` |
+| Qwen3 14B Q4_K_M | Apache-2.0 | https://huggingface.co/Qwen/Qwen3-14B-GGUF/resolve/530227a7d994db8eca5ab5ced2fb692b614357fd/Qwen3-14B-Q4_K_M.gguf | `500a8806e85ee9c83f3ae08420295592451379b4f8cf2d0f41c15dffeb6b81f0` |
 | gpt-oss 20B MXFP4 | Apache-2.0 | https://huggingface.co/ggml-org/gpt-oss-20b-GGUF/resolve/41e8a94d15d62070b36cf4553a0250717ecf46b8/gpt-oss-20b-MXFP4.gguf | `27cd6c432c7672cb812a92f611cf3ba7bbc35928262bb1e1253ff4ee6ae35901` |
 | Gemma 4 26B MoE Q4_0 QAT | Apache-2.0 | https://huggingface.co/google/gemma-4-26B-A4B-it-qat-q4_0-gguf/resolve/d1c082be9cf3c8a514acf63b8761f4b41935842e/gemma-4-26B_q4_0-it.gguf | `3eca3b8f6d7baf218a7dd6bba5fb59a56ee25fe2d567b6f5f589b4f697eca51d` |
 | Gemma 4 31B Q4_0 QAT | Apache-2.0 | https://huggingface.co/google/gemma-4-31B-it-qat-q4_0-gguf/resolve/59dde24573e7e61570dba08b18a2e1fe246955ed/gemma-4-31B_q4_0-it.gguf | `179cfb99212709597eae5929112cfca677e1bbf566178b479ae1da0c4772874b` |
+| Qwen 4 35B MoE Q4_K_M | Apache-2.0 | https://huggingface.co/ggml-org/Qwen4-35B-A3B-GGUF/resolve/3491e7cd686ae33d406931faf76db98fc6cb9c06/Qwen4-35B-A3B-Q4_K_M-00001-of-00003.gguf | `3541f3a49fa532033534566924d059f408365636fb0bb7e43743e3a1868e972c` |
 | gpt-oss 120B MXFP4 | Apache-2.0 | https://huggingface.co/ggml-org/gpt-oss-120b-GGUF/resolve/f59990363fbbb67f01bce03e5e7bf0929e3e320b/gpt-oss-120b-MXFP4.gguf | `582bd40f6886200101f4c4ed9f25f3fe80cc14c86e9e2b37746cd8904a0c622d` |
 
 ## Mã sửa đổi
 
 `vendor/zed-xim-ctext`: mã của `xim-ctext` 0.5.1 (MIT, https://github.com/Riey/xim-rs), đổi tên để thay bản 0.3.0 có lỗi. Xem docs/adr/0003.
 
-## Thư viện Rust (801)
+## Thư viện Rust (833)
 
 | Tên | Phiên bản | Giấy phép | Nguồn |
 |---|---|---|---|
@@ -70,6 +72,8 @@ File này do `scripts/licenses.py` sinh ra, đừng sửa tay.
 | addr2line | 0.27.1 | Apache-2.0 OR MIT | https://github.com/gimli-rs/addr2line |
 | adler2 | 2.0.1 | 0BSD OR MIT OR Apache-2.0 | https://github.com/oyvindln/adler2 |
 | adler32furious | 0.1.2 | MIT OR Apache-2.0 | https://github.com/srijs/adler32furious |
+| adobe-cmap-parser | 0.4.1 | MIT | https://github.com/jrmuizel/adobe-cmap-parser |
+| aes | 0.8.4 | MIT OR Apache-2.0 | https://github.com/RustCrypto/block-ciphers |
 | aes | 0.9.4 | MIT OR Apache-2.0 | https://github.com/RustCrypto/block-ciphers |
 | ahash | 0.8.17 | MIT OR Apache-2.0 | https://github.com/tkaitchuck/ahash |
 | aho-corasick | 1.1.5 | Unlicense OR MIT | https://github.com/BurntSushi/aho-corasick |
@@ -107,6 +111,7 @@ File này do `scripts/licenses.py` sinh ra, đừng sửa tay.
 | async-signal | 0.2.15 | Apache-2.0 OR MIT | https://github.com/smol-rs/async-signal |
 | async-task | 4.8.0 | Apache-2.0 OR MIT | https://github.com/smol-rs/async-task |
 | async-trait | 0.1.95 | MIT OR Apache-2.0 | https://github.com/dtolnay/async-trait |
+| atoi_simd | 0.18.1 | MIT OR Apache-2.0 | https://github.com/RoDmitry/atoi_simd |
 | atomic | 0.5.3 | Apache-2.0/MIT | https://github.com/Amanieu/atomic-rs |
 | atomic-waker | 1.1.2 | Apache-2.0 OR MIT | https://github.com/smol-rs/atomic-waker |
 | atspi | 0.29.0 | Apache-2.0 OR MIT | https://github.com/odilia-app/atspi |
@@ -127,7 +132,9 @@ File này do `scripts/licenses.py` sinh ra, đừng sửa tay.
 | bitflags | 1.3.2 | MIT/Apache-2.0 | https://github.com/bitflags/bitflags |
 | bitflags | 2.13.3 | MIT OR Apache-2.0 | https://github.com/bitflags/bitflags |
 | bitstream-io | 4.11.0 | MIT/Apache-2.0 | https://github.com/tuffy/bitstream-io |
+| block-buffer | 0.10.4 | MIT OR Apache-2.0 | https://github.com/RustCrypto/utils |
 | block-buffer | 0.12.3 | MIT OR Apache-2.0 | https://github.com/RustCrypto/utils |
+| block-padding | 0.3.3 | MIT OR Apache-2.0 | https://github.com/RustCrypto/utils |
 | block-padding | 0.4.2 | MIT OR Apache-2.0 | https://github.com/RustCrypto/utils |
 | block2 | 0.5.1 | MIT | https://github.com/madsmtm/objc2 |
 | block2 | 0.6.2 | MIT | https://github.com/madsmtm/objc2 |
@@ -143,13 +150,17 @@ File này do `scripts/licenses.py` sinh ra, đừng sửa tay.
 | byteorder-lite | 0.1.0 | Unlicense OR MIT | https://github.com/image-rs/byteorder-lite |
 | bytes | 1.12.2 | MIT | https://github.com/tokio-rs/bytes |
 | c-enum | 0.2.3 | MIT OR Apache-2.0 | https://github.com/Phantomical/c-enum.git |
+| calamine | 0.41.0 | MIT | https://github.com/tafia/calamine |
 | calloop | 0.14.5 | MIT | https://github.com/Smithay/calloop |
 | calloop-wayland-source | 0.4.2 | MIT | https://github.com/smithay/calloop-wayland-source |
 | cast | 0.3.0 | MIT OR Apache-2.0 | https://github.com/japaric/cast.rs |
+| cbc | 0.1.2 | MIT OR Apache-2.0 | https://github.com/RustCrypto/block-modes |
 | cbc | 0.2.1 | MIT OR Apache-2.0 | https://github.com/RustCrypto/block-modes |
 | cbindgen | 0.28.0 | MPL-2.0 | https://github.com/mozilla/cbindgen |
 | cbindgen | 0.29.4 | MPL-2.0 | https://github.com/mozilla/cbindgen |
 | cc | 1.16.0 | MIT OR Apache-2.0 | https://github.com/rust-lang/cc-rs |
+| cfb | 0.17.0 | MIT | https://github.com/mdsteele/rust-cfb |
+| cff-parser | 0.2.0 | MIT OR Apache-2.0 | https://github.com/jrmuizel/cff-parser |
 | cfg-if | 1.0.5 | MIT OR Apache-2.0 | https://github.com/rust-lang/cfg-if |
 | cfg_aliases | 0.2.2 | MIT | https://github.com/katharostech/cfg_aliases |
 | chacha20 | 0.10.2 | MIT OR Apache-2.0 | https://github.com/RustCrypto/stream-ciphers |
@@ -157,12 +168,14 @@ File này do `scripts/licenses.py` sinh ra, đừng sửa tay.
 | ciborium | 0.2.2 | Apache-2.0 | https://github.com/enarx/ciborium |
 | ciborium-io | 0.2.2 | Apache-2.0 | https://github.com/enarx/ciborium |
 | ciborium-ll | 0.2.2 | Apache-2.0 | https://github.com/enarx/ciborium |
+| cipher | 0.4.4 | MIT OR Apache-2.0 | https://github.com/RustCrypto/traits |
 | cipher | 0.5.3 | MIT OR Apache-2.0 | https://github.com/RustCrypto/traits |
 | clap | 4.6.10 | MIT OR Apache-2.0 | https://github.com/clap-rs/clap |
 | clap_builder | 4.6.10 | MIT OR Apache-2.0 | https://github.com/clap-rs/clap |
 | clap_lex | 1.1.2 | MIT OR Apache-2.0 | https://github.com/clap-rs/clap |
 | cmake | 0.1.58 | MIT OR Apache-2.0 | https://github.com/rust-lang/cmake-rs |
 | cmov | 0.5.4 | Apache-2.0 OR MIT | https://github.com/RustCrypto/utils |
+| codepage | 0.1.3 | Apache-2.0 OR MIT | https://github.com/hsivonen/codepage |
 | codespan-reporting | 0.13.1 | Apache-2.0 | https://github.com/brendanzab/codespan |
 | color_quant | 1.1.0 | MIT | https://github.com/image-rs/color_quant.git |
 | colorchoice | 1.0.6 | MIT OR Apache-2.0 | https://github.com/rust-cli/anstyle.git |
@@ -182,6 +195,7 @@ File này do `scripts/licenses.py` sinh ra, đừng sửa tay.
 | core_maths | 0.1.1 | MIT | https://github.com/robertbastian/core_maths |
 | cosmic-text | 0.19.0 | MIT OR Apache-2.0 | https://github.com/pop-os/cosmic-text |
 | cpubits | 0.1.1 | MIT OR Apache-2.0 | https://github.com/RustCrypto/utils |
+| cpufeatures | 0.2.17 | MIT OR Apache-2.0 | https://github.com/RustCrypto/utils |
 | cpufeatures | 0.3.2 | MIT OR Apache-2.0 | https://github.com/RustCrypto/utils |
 | crc32fast | 1.5.6 | MIT OR Apache-2.0 | https://github.com/srijs/rust-crc32fast |
 | criterion | 0.8.2 | Apache-2.0 OR MIT | https://github.com/criterion-rs/criterion.rs |
@@ -191,12 +205,15 @@ File này do `scripts/licenses.py` sinh ra, đừng sửa tay.
 | crossbeam-queue | 0.3.14 | MIT OR Apache-2.0 | https://github.com/crossbeam-rs/crossbeam |
 | crossbeam-utils | 0.8.23 | MIT OR Apache-2.0 | https://github.com/crossbeam-rs/crossbeam |
 | crunchy | 0.2.4 | MIT | https://github.com/eira-fransham/crunchy |
+| crypto-common | 0.1.7 | MIT OR Apache-2.0 | https://github.com/RustCrypto/traits |
 | crypto-common | 0.2.2 | MIT OR Apache-2.0 | https://github.com/RustCrypto/traits |
 | ctor | 1.0.15 | Apache-2.0 OR MIT | https://github.com/mmastrac/linktime |
 | ctutils | 0.4.9 | Apache-2.0 OR MIT | https://github.com/RustCrypto/utils |
 | data-url | 0.3.2 | MIT OR Apache-2.0 | https://github.com/servo/rust-url |
+| debug_unsafe | 0.1.4 | MIT OR Apache-2.0 | https://github.com/RoDmitry/debug_unsafe |
 | derive_more | 2.1.1 | MIT | https://github.com/JelteF/derive_more |
 | derive_more-impl | 2.1.1 | MIT | https://github.com/JelteF/derive_more |
+| digest | 0.10.7 | MIT OR Apache-2.0 | https://github.com/RustCrypto/traits |
 | digest | 0.11.3 | MIT OR Apache-2.0 | https://github.com/RustCrypto/traits |
 | dirs | 5.0.1 | MIT OR Apache-2.0 | https://github.com/soc/dirs-rs |
 | dirs | 6.0.0 | MIT OR Apache-2.0 | https://github.com/soc/dirs-rs |
@@ -209,6 +226,7 @@ File này do `scripts/licenses.py` sinh ra, đừng sửa tay.
 | downcast-rs | 1.2.1 | MIT/Apache-2.0 | https://github.com/marcianx/downcast-rs |
 | dunce | 1.0.5 | CC0-1.0 OR MIT-0 OR Apache-2.0 | https://gitlab.com/kornelski/dunce |
 | dyn-clone | 1.0.20 | MIT OR Apache-2.0 | https://github.com/dtolnay/dyn-clone |
+| ecb | 0.1.2 | MIT | https://github.com/magic-akari/ecb |
 | either | 1.19.0 | MIT OR Apache-2.0 | https://github.com/rayon-rs/either |
 | embed-resource | 3.0.12 | MIT | https://github.com/nabijaczleweli/rust-embed-resource |
 | encoding_rs | 0.8.44 | (Apache-2.0 OR MIT) AND BSD-3-Clause | https://github.com/hsivonen/encoding_rs |
@@ -227,12 +245,14 @@ File này do `scripts/licenses.py` sinh ra, đừng sửa tay.
 | errno | 0.3.15 | MIT OR Apache-2.0 | https://github.com/lambda-fairy/rust-errno |
 | etagere | 0.2.15 | MIT/Apache-2.0 | https://github.com/nical/etagere |
 | etagere | 0.3.1 | MIT OR Apache-2.0 | https://github.com/nical/etagere |
+| euclid | 0.20.14 | MIT / Apache-2.0 | https://github.com/servo/euclid |
 | euclid | 0.22.14 | MIT OR Apache-2.0 | https://github.com/servo/euclid |
 | event-listener | 5.4.2 | Apache-2.0 OR MIT | https://github.com/smol-rs/event-listener |
 | event-listener-strategy | 0.5.4 | Apache-2.0 OR MIT | https://github.com/smol-rs/event-listener-strategy |
 | exr | 1.74.3 | BSD-3-Clause | https://github.com/johannesvollmer/exrs |
 | fallible-iterator | 0.3.0 | MIT/Apache-2.0 | https://github.com/sfackler/rust-fallible-iterator |
 | fallible-streaming-iterator | 0.1.9 | MIT/Apache-2.0 | https://github.com/sfackler/fallible-streaming-iterator |
+| fast-float2 | 0.2.4 | MIT OR Apache-2.0 | https://github.com/Alexhuszagh/fast-float-rust |
 | fastrand | 2.5.0 | Apache-2.0 OR MIT | https://github.com/smol-rs/fastrand |
 | fax | 0.2.7 | MIT | https://github.com/pdf-rs/fax |
 | fdeflate | 0.3.7 | MIT OR Apache-2.0 | https://github.com/image-rs/fdeflate |
@@ -269,6 +289,7 @@ File này do `scripts/licenses.py` sinh ra, đừng sửa tay.
 | futures-sink | 0.3.34 | MIT OR Apache-2.0 | https://github.com/rust-lang/futures-rs |
 | futures-task | 0.3.34 | MIT OR Apache-2.0 | https://github.com/rust-lang/futures-rs |
 | futures-util | 0.3.34 | MIT OR Apache-2.0 | https://github.com/rust-lang/futures-rs |
+| generic-array | 0.14.7 | MIT | https://github.com/fizyk20/generic-array.git |
 | gethostname | 1.1.0 | Apache-2.0 | https://codeberg.org/swsnr/gethostname.rs.git |
 | getrandom | 0.2.17 | MIT OR Apache-2.0 | https://github.com/rust-random/getrandom |
 | getrandom | 0.3.4 | MIT OR Apache-2.0 | https://github.com/rust-random/getrandom |
@@ -360,6 +381,7 @@ File này do `scripts/licenses.py` sinh ra, đừng sửa tay.
 | indexmap | 2.15.0 | Apache-2.0 OR MIT | https://github.com/indexmap-rs/indexmap |
 | inotify | 0.11.5 | ISC | https://github.com/hannobraun/inotify-rs |
 | inotify-sys | 0.1.8 | ISC | https://github.com/hannobraun/inotify-sys |
+| inout | 0.1.4 | MIT OR Apache-2.0 | https://github.com/RustCrypto/utils |
 | inout | 0.2.6 | MIT OR Apache-2.0 | https://github.com/RustCrypto/utils |
 | inventory | 0.3.29 | MIT OR Apache-2.0 | https://github.com/dtolnay/inventory |
 | ipnet | 2.12.3 | MIT OR Apache-2.0 | https://github.com/krisprice/ipnet |
@@ -398,6 +420,7 @@ File này do `scripts/licenses.py` sinh ra, đừng sửa tay.
 | lock_api | 0.4.14 | MIT OR Apache-2.0 | https://github.com/Amanieu/parking_lot |
 | log | 0.4.35 | MIT OR Apache-2.0 | https://github.com/rust-lang/log |
 | loop9 | 0.1.5 | MIT | https://gitlab.com/kornelski/loop9.git |
+| lopdf | 0.42.0 | MIT | https://github.com/J-F-Liu/lopdf.git |
 | lru-slab | 0.1.3 | MIT OR Apache-2.0 OR Zlib | https://github.com/Ralith/lru-slab |
 | lsp-types | 0.97.0 | MIT | https://github.com/gluon-lang/lsp-types |
 | lyon_geom | 1.0.20 | MIT OR Apache-2.0 | https://github.com/nical/lyon |
@@ -411,6 +434,7 @@ File này do `scripts/licenses.py` sinh ra, đừng sửa tay.
 | markup5ever | 0.12.1 | MIT OR Apache-2.0 | https://github.com/servo/html5ever |
 | markup5ever_rcdom | 0.3.0 | MIT OR Apache-2.0 | https://github.com/servo/html5ever |
 | maybe-rayon | 0.1.1 | MIT | https://github.com/shssoichiro/maybe-rayon |
+| md-5 | 0.10.6 | MIT OR Apache-2.0 | https://github.com/RustCrypto/hashes |
 | md-5 | 0.11.0 | MIT OR Apache-2.0 | https://github.com/RustCrypto/hashes |
 | memchr | 2.8.4 | Unlicense OR MIT | https://github.com/BurntSushi/memchr |
 | memmap2 | 0.9.12 | MIT OR Apache-2.0 | https://github.com/RazrFalcon/memmap2-rs |
@@ -495,6 +519,7 @@ File này do `scripts/licenses.py` sinh ra, đừng sửa tay.
 | pathfinder_geometry | 0.5.1 | MIT/Apache-2.0 | https://github.com/servo/pathfinder |
 | pathfinder_simd | 0.5.7 | MIT OR Apache-2.0 | https://github.com/servo/pathfinder |
 | pbkdf2 | 0.13.0 | MIT OR Apache-2.0 | https://github.com/RustCrypto/password-hashes |
+| pdf-extract | 0.12.1 | MIT | https://github.com/jrmuizel/pdf-extract |
 | percent-encoding | 2.3.2 | MIT OR Apache-2.0 | https://github.com/servo/rust-url/ |
 | perf-event-data | 0.1.8 | MIT OR Apache-2.0 | https://github.com/Phantomical/perf-event-data.git |
 | perf-event-open-sys2 | 5.0.6 | MIT OR Apache-2.0 | https://github.com/Phantomical/perf-event.git |
@@ -526,7 +551,9 @@ File này do `scripts/licenses.py` sinh ra, đừng sửa tay.
 | pollster | 0.4.0 | Apache-2.0/MIT | https://github.com/zesterer/pollster |
 | pollster | 1.0.3 | MIT OR Apache-2.0 | https://github.com/zesterer/pollster |
 | polycool | 0.4.0 | MIT OR Apache-2.0 | https://github.com/linebender/kurbo |
+| pom | 1.1.0 | MIT | https://github.com/J-F-Liu/pom.git |
 | postage | 0.5.0 | MIT | https://github.com/austinjones/postage-rs |
+| postscript | 0.14.1 | Apache-2.0/MIT | https://github.com/bodoni/postscript |
 | potential_utf | 0.1.6 | Unicode-3.0 | https://github.com/unicode-org/icu4x |
 | ppv-lite86 | 0.2.21 | MIT OR Apache-2.0 | https://github.com/cryptocorrosion/cryptocorrosion |
 | precomputed-hash | 0.1.1 | MIT | https://github.com/emilio/precomputed-hash |
@@ -542,6 +569,8 @@ File này do `scripts/licenses.py` sinh ra, đừng sửa tay.
 | quick-error | 1.2.3 | MIT/Apache-2.0 | http://github.com/tailhook/quick-error |
 | quick-error | 2.0.1 | MIT/Apache-2.0 | http://github.com/tailhook/quick-error |
 | quick-xml | 0.41.0 | MIT | https://github.com/tafia/quick-xml |
+| quick-xml | 0.42.0 | MIT | https://github.com/tafia/quick-xml |
+| quick-xml | 0.43.0 | MIT | https://github.com/tafia/quick-xml |
 | quinn | 0.11.12 | MIT OR Apache-2.0 | https://github.com/quinn-rs/quinn |
 | quinn-proto | 0.11.19 | MIT OR Apache-2.0 | https://github.com/quinn-rs/quinn |
 | quinn-udp | 0.5.16 | MIT OR Apache-2.0 | https://github.com/quinn-rs/quinn |
@@ -620,6 +649,7 @@ File này do `scripts/licenses.py` sinh ra, đừng sửa tay.
 | serde_spanned | 1.1.3 | MIT OR Apache-2.0 | https://github.com/toml-rs/toml |
 | serde_urlencoded | 0.7.1 | MIT/Apache-2.0 | https://github.com/nox/serde_urlencoded |
 | sha1_smol | 1.0.1 | BSD-3-Clause | https://github.com/mitsuhiko/sha1-smol |
+| sha2 | 0.10.9 | MIT OR Apache-2.0 | https://github.com/RustCrypto/hashes |
 | sha2 | 0.11.3 | MIT OR Apache-2.0 | https://github.com/RustCrypto/hashes |
 | shellexpand | 3.1.2 | MIT/Apache-2.0 | https://gitlab.com/ijackson/rust-shellexpand |
 | shlex | 2.0.1 | MIT OR Apache-2.0 | https://github.com/comex/rust-shlex |
@@ -649,6 +679,7 @@ File này do `scripts/licenses.py` sinh ra, đừng sửa tay.
 | strict-num | 0.1.1 | MIT | https://github.com/RazrFalcon/strict-num |
 | string_cache | 0.8.9 | MIT OR Apache-2.0 | https://github.com/servo/string-cache |
 | string_cache_codegen | 0.5.4 | MIT OR Apache-2.0 | https://github.com/servo/string-cache |
+| stringprep | 0.1.5 | MIT/Apache-2.0 | https://github.com/sfackler/rust-stringprep |
 | strum | 0.28.0 | MIT | https://github.com/Peternator7/strum |
 | strum_macros | 0.28.0 | MIT | https://github.com/Peternator7/strum |
 | subtle | 2.6.1 | BSD-3-Clause | https://github.com/dalek-cryptography/subtle |
@@ -706,6 +737,7 @@ File này do `scripts/licenses.py` sinh ra, đừng sửa tay.
 | triomphe | 0.1.17 | MIT OR Apache-2.0 | https://github.com/Manishearth/triomphe |
 | try-lock | 0.2.5 | MIT | https://github.com/seanmonstar/try-lock |
 | ttf-parser | 0.25.1 | MIT OR Apache-2.0 | https://github.com/harfbuzz/ttf-parser |
+| type1-encoding-parser | 0.1.1 | MIT | https://github.com/jrmuizel/type1-encoding-parser |
 | typed-path | 0.13.0 | MIT OR Apache-2.0 | https://github.com/chipsenkbeil/typed-path |
 | typenum | 1.20.1 | MIT OR Apache-2.0 | https://github.com/paholg/typenum |
 | unarray | 0.1.4 | MIT OR Apache-2.0 | https://github.com/cameron1024/unarray |
@@ -714,6 +746,8 @@ File này do `scripts/licenses.py` sinh ra, đừng sửa tay.
 | unicode-id | 0.3.7 | MIT OR Apache-2.0 | https://github.com/Boshen/unicode-id |
 | unicode-ident | 1.0.27 | (MIT OR Apache-2.0) AND Unicode-3.0 | https://github.com/dtolnay/unicode-ident |
 | unicode-linebreak | 0.1.5 | Apache-2.0 | https://github.com/axelf4/unicode-linebreak |
+| unicode-normalization | 0.1.26 | (MIT OR Apache-2.0) AND Unicode-3.0 | https://github.com/unicode-rs/unicode-normalization |
+| unicode-properties | 0.1.3 | MIT/Apache-2.0 | https://github.com/unicode-rs/unicode-properties |
 | unicode-script | 0.5.9 | MIT OR Apache-2.0 | https://github.com/unicode-rs/unicode-script |
 | unicode-segmentation | 1.14.0 | MIT OR Apache-2.0 | https://github.com/unicode-rs/unicode-segmentation |
 | unicode-vo | 0.1.0 | MIT/Apache-2.0 | https://github.com/RazrFalcon/unicode-vo |

@@ -3,11 +3,12 @@
 
 use gfw_core::{Lang, Settings, bytes, ram};
 use gfw_service::bus::{Event, Status};
+use gfw_service::documents::{cites, place_text};
 use gfw_service::models::hardware::Hardware;
 use gfw_service::models::select::{Fit, fit};
 use gfw_service::models::{Source, catalog};
 use gfw_service::text::{backend_note, engine_text, fit_note, machine};
-use gfw_service::{Engine, Message, ModelRecord, Phase, Role, Status as Saved, Transfer};
+use gfw_service::{Engine, Message, ModelRecord, Passage, Phase, Role, Status as Saved, Transfer};
 use serde_json::{Value, json};
 
 /// Nhớ những gì cần để diễn đạt sự kiện sau.
@@ -30,7 +31,8 @@ impl View {
                     "type": "settings",
                     "lang": s.lang, "theme": s.theme, "uiScale": s.ui_scale,
                     "offlineLock": s.offline_lock, "contextTokens": s.context_tokens, "thinking": s.thinking,
-                    "activeModel": s.active_model, "status": status,
+                    "activeModel": s.active_model, "workspace": s.workspace, "useDocuments": s.use_documents,
+                    "status": status,
                 })
             }
             Event::Status(st) => {
@@ -38,13 +40,17 @@ impl View {
                 self.status = Some(st);
                 v
             }
-            Event::Library { conversations, models } => json!({
+            Event::Library { workspaces, documents, conversations, models } => json!({
                 "type": "library",
+                "workspaces": workspaces.iter().map(|w| json!({"id": w.id, "name": w.name})).collect::<Vec<_>>(),
+                "documents": documents.iter().map(|d| json!({
+                    "id": d.id, "name": d.name, "path": d.path, "chunks": d.chunks, "size": bytes(d.size),
+                })).collect::<Vec<_>>(),
                 "conversations": conversations.iter().map(|c| json!({"id": c.id, "title": c.title})).collect::<Vec<_>>(),
                 "models": models.iter().map(|m| installed(m, lang)).collect::<Vec<_>>(),
             }),
             Event::Conversation { id, messages } => json!({
-                "type": "conversation", "id": id, "messages": messages.iter().map(message).collect::<Vec<_>>(),
+                "type": "conversation", "id": id, "messages": messages.iter().map(|m| message(m, lang)).collect::<Vec<_>>(),
             }),
             Event::Text { message, append, thinking, dropped } => json!({
                 "type": "text", "message": message, "append": append, "thinking": thinking, "dropped": dropped,
@@ -71,7 +77,16 @@ fn installed(m: &ModelRecord, lang: Lang) -> Value {
     json!({"id": m.id, "name": m.name, "info": format!("{}, {license}", bytes(m.size)), "size": bytes(m.size), "imported": m.imported})
 }
 
-fn message(m: &Message) -> Value {
+fn message(m: &Message, lang: Lang) -> Value {
+    let sources = m.sources.as_ref().map(|all| {
+        let source = |(p, n): (&Passage, usize)| {
+            json!({
+                "number": n, "name": p.name, "path": p.path, "place": place_text(&p.place, lang),
+                "text": p.text, "cited": cites(&m.content, n),
+            })
+        };
+        all.iter().zip(1..).map(source).collect::<Vec<_>>()
+    });
     json!({
         "id": m.id,
         "role": match m.role { Role::User => "user", Role::Assistant => "assistant" },
@@ -84,6 +99,7 @@ fn message(m: &Message) -> Value {
             Saved::Interrupted => "interrupted",
         },
         "model": m.model,
+        "sources": sources,
         "tokens": m.metrics.map(|x| x.tokens),
         "tokensPerSec": m.metrics.map(|x| x.tokens_per_sec),
     })
@@ -136,10 +152,12 @@ fn status(s: &Status, settings: &Settings) -> Value {
         .map(|(fit, _, m)| {
             json!({
                 "id": m.id, "name": m.name, "quantization": m.quantization, "license": m.license,
-                "note": lang.pick(&m.note_vi, &m.note_en), "size": bytes(m.source.size), "bytes": m.source.size,
+                "note": lang.pick(&m.note_vi, &m.note_en), "size": bytes(m.size()), "bytes": m.size(),
                 "memory": ram(m.estimated_memory(settings.context_tokens)), "host": host(&m.source),
                 "fit": match fit { Fit::Good => "good", Fit::Slow => "slow", Fit::TooBig => "tooBig" },
                 "fitNote": fit_note(fit, lang),
+                "boost": m.draft.as_ref().filter(|_| s.unboosted.contains(&m.id)).map(|d| bytes(d.source.size)),
+                "boostBytes": m.draft.as_ref().map_or(0, |d| d.source.size),
                 "suggested": s.recommended.as_ref() == Some(&m.id),
                 "transfer": moving(&m.id),
             })
@@ -155,7 +173,7 @@ fn status(s: &Status, settings: &Settings) -> Value {
         "engineText": engine_text(&s.engine, s.engine_memory, lang),
         "engineInstalled": s.engine_installed,
         "engines": engines, "models": models,
-        "importing": s.importing, "generating": s.generating, "modelsDir": s.models_dir,
+        "importing": s.importing, "reading": s.reading, "generating": s.generating, "modelsDir": s.models_dir,
     })
 }
 

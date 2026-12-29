@@ -9,6 +9,23 @@ public struct Conversation: Decodable, Sendable, Identifiable, Equatable {
     public let title: String
 }
 
+public struct Workspace: Decodable, Sendable, Identifiable, Equatable {
+    public let id, name: String
+}
+
+public struct Document: Decodable, Sendable, Identifiable, Equatable {
+    public let id, name, path, size: String
+    public let chunks: Int
+}
+
+/// Một đoạn tài liệu model đã đọc để trả lời, đánh số như trong câu trả lời.
+public struct Source: Decodable, Sendable, Identifiable, Equatable {
+    public let number: Int
+    public let name, path, place, text: String
+    public let cited: Bool
+    public var id: Int { number }
+}
+
 public struct InstalledModel: Decodable, Sendable, Identifiable, Equatable {
     public let id, name, info, size: String
     public let imported: Bool
@@ -24,6 +41,8 @@ public struct Message: Decodable, Sendable, Equatable {
     public let model: String?
     public let tokens: Int?
     public let tokensPerSec: Double?
+    /// `nil` khi không hỏi tài liệu; rỗng khi tìm mà không thấy.
+    public let sources: [Source]?
 }
 
 public struct Transfer: Decodable, Sendable, Equatable {
@@ -46,6 +65,9 @@ public struct CatalogModel: Decodable, Sendable, Identifiable, Equatable {
     public let bytes: Int64
     public let fit: Fit
     public let suggested: Bool
+    /// Dung lượng phần tăng tốc còn thiếu của một model đã có.
+    public let boost: String?
+    public let boostBytes: Int64
     public let transfer: Transfer?
 }
 
@@ -54,6 +76,8 @@ public struct Status: Decodable, Sendable, Equatable {
     public let machine, freeDisk, memoryUsed, memoryTotal, engineText, modelsDir: String
     public let engineState: Engine
     public let engineInstalled, importing: Bool
+    /// Số tài liệu đang chờ đọc.
+    public let reading: Int
     public let engines: [EngineOption]
     public let models: [CatalogModel]
     public let generating: String?
@@ -67,6 +91,8 @@ public struct Settings: Decodable, Sendable, Equatable {
     public var contextTokens: Int
     public var thinking: Bool
     public var activeModel: String?
+    public var workspace: String
+    public var useDocuments: Bool
 }
 
 public struct AuditEntry: Decodable, Sendable, Equatable {
@@ -74,11 +100,18 @@ public struct AuditEntry: Decodable, Sendable, Equatable {
     public let action, detail: String
 }
 
+public struct Library: Decodable, Sendable, Equatable {
+    public let workspaces: [Workspace]
+    public let documents: [Document]
+    public let conversations: [Conversation]
+    public let models: [InstalledModel]
+}
+
 public enum Event: Sendable {
     case hello(protocolVersion: Int)
     case settings(Settings, Status?)
     case status(Status)
-    case library([Conversation], [InstalledModel])
+    case library(Library)
     case conversation(id: String?, [Message])
     case text(message: Int64, append: String, thinking: Bool, dropped: Int)
     case sendRejected(text: String, error: String)
@@ -91,7 +124,7 @@ public enum Event: Sendable {
 
 extension Event: Decodable {
     private enum Key: String, CodingKey {
-        case type, `protocol`, status, conversations, models, id, messages, message, append, thinking, dropped
+        case type, `protocol`, status, id, messages, message, append, thinking, dropped
         case text, error, entries
     }
 
@@ -102,10 +135,7 @@ extension Event: Decodable {
         case "settings":
             self = .settings(try Settings(from: decoder), try c.decodeIfPresent(Status.self, forKey: .status))
         case "status": self = .status(try c.decode(Status.self, forKey: .status))
-        case "library":
-            self = .library(
-                try c.decode([Conversation].self, forKey: .conversations),
-                try c.decode([InstalledModel].self, forKey: .models))
+        case "library": self = .library(try Library(from: decoder))
         case "conversation":
             self = .conversation(
                 id: try c.decodeIfPresent(String.self, forKey: .id), try c.decode([Message].self, forKey: .messages))
@@ -135,10 +165,12 @@ public enum Command: Sendable, Equatable {
     case importModel(String), selectModel(String), deleteModel(String)
     case selectEngine(String), deleteEngine(String)
     case unload, loadAudit, stop
+    case exportAudit(String), addDocuments([String]), deleteDocument(String)
+    case createWorkspace(String), renameWorkspace(id: String, name: String), selectWorkspace(String), deleteWorkspace(String)
     case change(Change)
 
     public enum Change: Sendable, Equatable {
-        case lang(Lang), theme(Theme), uiScale(Int), offlineLock(Bool), contextTokens(Int), thinking(Bool)
+        case lang(Lang), theme(Theme), uiScale(Int), offlineLock(Bool), contextTokens(Int), thinking(Bool), useDocuments(Bool)
     }
 
     /// Một dòng JSON, chưa có dấu xuống dòng.
@@ -162,6 +194,13 @@ public enum Command: Sendable, Equatable {
             case .unload: ("unload", nil)
             case .loadAudit: ("loadAudit", nil)
             case .stop: ("stop", nil)
+            case .exportAudit(let path): ("exportAudit", path)
+            case .addDocuments(let paths): ("addDocuments", paths)
+            case .deleteDocument(let id): ("deleteDocument", id)
+            case .createWorkspace(let name): ("createWorkspace", name)
+            case .renameWorkspace(let id, let name): ("renameWorkspace", ["id": id, "name": name])
+            case .selectWorkspace(let id): ("selectWorkspace", id)
+            case .deleteWorkspace(let id): ("deleteWorkspace", id)
             case .change(let c): ("change", c.json)
             }
         var object: [String: Any] = ["cmd": name]
@@ -180,6 +219,7 @@ extension Command.Change {
         case .offlineLock(let v): ["key": "offlineLock", "value": v]
         case .contextTokens(let v): ["key": "contextTokens", "value": v]
         case .thinking(let v): ["key": "thinking", "value": v]
+        case .useDocuments(let v): ["key": "useDocuments", "value": v]
         }
     }
 }

@@ -1,0 +1,21 @@
+[package]
+name = "gfw-documents"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+gfw-core.workspace = true
+calamine.workspace = true
+pdf-extract.workspace = true
+quick-xml.workspace = true
+serde.workspace = true
+zip.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true

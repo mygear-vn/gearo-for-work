@@ -17,7 +17,8 @@ Trên macOS và Windows, lõi là chương trình `gearo-core` nằm trong gói 
 |---|---|
 | `core` | Ngôn ngữ, lỗi có thông báo cho người dùng, đường dẫn, cài đặt |
 | `security` | `NetGate` (cửa mạng duy nhất) và sandbox cho engine |
-| `storage` | SQLite: hội thoại, model, cài đặt, nhật ký |
+| `storage` | SQLite: không gian làm việc, hội thoại, tài liệu và chỉ mục tìm kiếm, model, cài đặt, nhật ký |
+| `documents` | Đọc chữ từ PDF, Office, văn bản và cắt đoạn; chỉ chạy trong tiến trình con |
 | `models` | Danh mục ghim SHA-256, tải tiếp, giải nén an toàn, đọc GGUF, nhận diện phần cứng, chọn engine và model theo máy |
 | `inference` | Chạy `llama-server`, đọc luồng trả lời |
 | `service` | Ghép các phần trên; `bus` là mặt duy nhất giao diện nhìn thấy |

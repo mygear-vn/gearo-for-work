@@ -58,6 +58,11 @@ pub struct ModelEntry {
     pub file: String,
     #[serde(flatten)]
     pub source: Source,
+    /// Các phần còn lại của model chia nhiều file; engine tự tìm chúng cạnh file đầu.
+    #[serde(default)]
+    pub parts: Vec<Part>,
+    /// Model nhỏ đoán trước vài chữ để model chính chỉ phải kiểm tra lại. Câu trả lời không đổi.
+    pub draft: Option<Part>,
     pub context_max: u32,
     pub kv_bytes_per_token: u64,
     /// Phần KV cache cố định của các lớp chỉ nhìn một cửa sổ ngắn.
@@ -66,6 +71,13 @@ pub struct ModelEntry {
     pub active_bytes: u64,
     /// Thứ tự chất lượng trong danh mục, lớn hơn là tốt hơn.
     pub rank: u32,
+}
+
+#[derive(Clone, Debug, Deserialize)]
+pub struct Part {
+    pub file: String,
+    #[serde(flatten)]
+    pub source: Source,
 }
 
 #[derive(Clone, Debug, Deserialize)]
@@ -106,9 +118,19 @@ impl EngineEntry {
 }
 
 impl ModelEntry {
+    /// Mọi file cần tải, file chính đứng đầu.
+    pub fn files(&self) -> impl Iterator<Item = (&str, &Source)> {
+        let rest = self.parts.iter().chain(&self.draft).map(|p| (p.file.as_str(), &p.source));
+        std::iter::once((self.file.as_str(), &self.source)).chain(rest)
+    }
+
+    pub fn size(&self) -> u64 {
+        self.files().map(|(_, s)| s.size).sum()
+    }
+
     /// Ước lượng bộ nhớ: trọng số + KV cache + phần đệm tính toán. Không phải số đo.
     pub fn estimated_memory(&self, context: u32) -> u64 {
-        self.source.size
+        self.size()
             + self.kv_bytes_per_token * u64::from(context.min(self.context_max))
             + self.fixed_bytes
             + 400_000_000
@@ -122,7 +144,8 @@ mod tests {
     #[test]
     fn catalog_is_pinned_and_https() {
         let c = catalog();
-        for s in c.engines.iter().flat_map(|e| &e.files).chain(c.models.iter().map(|m| &m.source)) {
+        for s in c.engines.iter().flat_map(|e| &e.files).chain(c.models.iter().flat_map(|m| m.files().map(|(_, s)| s)))
+        {
             assert!(s.url.starts_with("https://"), "{}", s.url);
             assert_eq!(s.sha256.len(), 64);
             assert!(!s.url.contains("/main/"), "phải ghim revision: {}", s.url);

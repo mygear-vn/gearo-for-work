@@ -64,7 +64,7 @@ impl Vm {
                 self.status = *s;
                 Change::Redraw
             }
-            Event::Library { conversations, models } => {
+            Event::Library { conversations, models, .. } => {
                 (self.conversations, self.models, self.library_loaded) = (conversations, models, true);
                 Change::Redraw
             }
@@ -144,7 +144,7 @@ mod tests {
     use gfw_service::Status as Saved;
 
     fn message(id: i64, role: Role, content: &str) -> Message {
-        Message { id, role, content: content.into(), status: Saved::Done, model: None, metrics: None }
+        Message { id, role, content: content.into(), status: Saved::Done, model: None, metrics: None, sources: None }
     }
 
     fn open(vm: &mut Vm, id: &str, messages: Vec<Message>) -> Change {

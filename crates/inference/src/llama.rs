@@ -70,7 +70,7 @@ pub async fn probe(exe: &Path) -> Result<Vec<(String, u64)>> {
     let dir = RunDir::new()?;
     let engine_dir = exe.parent().unwrap_or(&exe);
     let (mut cmd, _) =
-        sandbox::command(&Spec { exe: &exe, engine_dir, model: &exe, run_dir: &dir.0, socket: Some(&dir.0) });
+        sandbox::command(&Spec { exe: &exe, engine_dir, files: &[], run_dir: &dir.0, socket: Some(&dir.0) });
     clean_env(&mut cmd, engine_dir, &dir.0);
     cmd.arg("--list-devices").stdin(Stdio::null()).kill_on_drop(true);
     let out = tokio::time::timeout(PROBE_TIMEOUT, cmd.output())
@@ -95,6 +95,16 @@ fn resolve(path: &Path) -> std::io::Result<PathBuf> {
 
 type Log = Arc<Mutex<VecDeque<String>>>;
 
+/// Những gì cần nạp cho một lần chạy.
+pub struct Load<'a> {
+    pub model: &'a Path,
+    /// Các phần còn lại của model chia nhiều file, nằm cạnh file đầu.
+    pub parts: Vec<PathBuf>,
+    /// Model đoán trước chữ (MTP), nếu có.
+    pub draft: Option<PathBuf>,
+    pub context: u32,
+}
+
 pub struct LlamaServer {
     child: Child,
     base: String,
@@ -117,19 +127,17 @@ pub struct LlamaServer {
 impl LlamaServer {
     /// Mở engine và đợi nạp xong model. Bỏ future giữa chừng sẽ tắt tiến trình.
     /// `on_spawn` được gọi ngay khi có PID, trước khi nạp model.
-    pub async fn start(exe: &Path, model: &Path, context: u32, on_spawn: impl FnOnce(u32, &Path)) -> Result<Self> {
-        Self::start_on(cfg!(windows), exe, model, context, on_spawn).await
+    pub async fn start(exe: &Path, load: &Load<'_>, on_spawn: impl FnOnce(u32, &Path)) -> Result<Self> {
+        Self::start_on(cfg!(windows), exe, load, on_spawn).await
     }
 
-    async fn start_on(
-        tcp: bool,
-        exe: &Path,
-        model: &Path,
-        context: u32,
-        on_spawn: impl FnOnce(u32, &Path),
-    ) -> Result<Self> {
+    async fn start_on(tcp: bool, exe: &Path, load: &Load<'_>, on_spawn: impl FnOnce(u32, &Path)) -> Result<Self> {
         let exe = resolve(exe).map_err(|_| Error::EngineMissing)?;
-        let real_model = resolve(model).map_err(|_| Error::InvalidFile(format!("{} (not found)", model.display())))?;
+        let find = |p: &Path| resolve(p).map_err(|_| Error::InvalidFile(format!("{} (not found)", p.display())));
+        let model = find(load.model)?;
+        let parts = load.parts.iter().map(|p| find(p)).collect::<Result<Vec<_>>>()?;
+        let draft = load.draft.as_deref().map(find).transpose()?;
+        let files: Vec<&Path> = [&model].into_iter().chain(&parts).chain(&draft).map(PathBuf::as_path).collect();
         let guard = RunDir::new()?;
         let run_dir = guard.0.clone();
 
@@ -141,18 +149,23 @@ impl LlamaServer {
         let (mut cmd, isolation) = sandbox::command(&Spec {
             exe: &exe,
             engine_dir: exe.parent().unwrap_or(&exe),
-            model: &real_model,
+            files: &files,
             run_dir: &run_dir,
             socket: (!tcp).then_some(socket.as_path()),
         });
-        cmd.arg("--model").arg(&real_model);
+        cmd.arg("--model").arg(&model);
+        // Đoán trước chữ không đổi câu trả lời, chỉ đổi tốc độ; số đo ở docs/adr/0006.
+        match &draft {
+            Some(d) => cmd.args(["--spec-type", "draft-mtp", "--spec-draft-model"]).arg(d),
+            None => cmd.args(["--spec-type", "ngram-simple"]),
+        };
         if tcp {
             cmd.args(["--host", "127.0.0.1", "--port", "0"]);
         } else {
             cmd.arg("--host").arg(&socket);
         }
         cmd.arg("--api-key-file").arg(&key_file);
-        cmd.args(["--ctx-size", &context.to_string(), "--parallel", "1"]);
+        cmd.args(["--ctx-size", &load.context.to_string(), "--parallel", "1"]);
         cmd.args(["--offline", "--no-ui", "--no-slots"]);
         // Mặc định engine giữ tới 8 GB RAM cho prompt cũ; máy văn phòng không có chỗ cho việc đó.
         cmd.args(["--cache-ram", "0"]);
@@ -193,8 +206,8 @@ impl LlamaServer {
             run_dir,
             _guard: guard,
             pid,
-            model: model.to_path_buf(),
-            requested_context: context,
+            model: load.model.to_path_buf(),
+            requested_context: load.context,
             context: 0,
             isolation,
             gpu_layers: None,
@@ -381,8 +394,9 @@ mod tests {
     async fn loopback_channel_with_a_real_engine() {
         let path = |k: &str| PathBuf::from(std::env::var(k).unwrap());
         let (exe, model) = (path("GEARO_ENGINE"), path("GEARO_MODEL"));
+        let load = Load { model: &model, parts: vec![], draft: None, context: 2048 };
         println!("thiết bị: {:?}", probe(&exe).await.unwrap());
-        let mut s = LlamaServer::start_on(true, &exe, &model, 2048, |_, _| {}).await.unwrap();
+        let mut s = LlamaServer::start_on(true, &exe, &load, |_, _| {}).await.unwrap();
         assert!(s.base.starts_with("http://127.0.0.1:"));
         let bare = s.client.post(format!("{}/tokenize", s.base)).body("{}").send().await.unwrap();
         assert_eq!(bare.status(), 401, "không có khóa thì không được phục vụ");

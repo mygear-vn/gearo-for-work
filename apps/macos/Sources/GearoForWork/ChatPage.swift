@@ -47,7 +47,12 @@ private struct Welcome: View {
     @Environment(Store.self) private var store
 
     private var starters: [String] {
-        store.lang == .vi
+        if store.asksDocuments {
+            return store.lang == .vi
+                ? ["Tài liệu quy định thế nào về ", "Tìm các mốc thời gian và số tiền liên quan tới ", "Tóm tắt nội dung chính về "]
+                : ["What do my documents say about ", "Find the dates and amounts related to ", "Summarise the main points about "]
+        }
+        return store.lang == .vi
             ? ["Viết email xin dời lịch họp sang thứ Năm, giọng lịch sự.", "Tóm tắt đoạn văn sau thành ba ý chính:\n",
                 "Lập danh sách việc cần chuẩn bị cho buổi họp khách hàng."]
             : ["Write a polite email asking to move a meeting to Thursday.", "Summarise the following text in three points:\n",
@@ -61,7 +66,7 @@ private struct Welcome: View {
                 .foregroundStyle(.secondary)
             ForEach(starters, id: \.self) { s in
                 Button { store.draft = s } label: {
-                    Text(s.trimmingCharacters(in: .newlines)).frame(maxWidth: .infinity, alignment: .leading)
+                    Text(s.hasSuffix(" ") ? s + "…" : s.trimmingCharacters(in: .newlines)).frame(maxWidth: .infinity, alignment: .leading)
                 }
                 .controlSize(.large)
             }
@@ -196,6 +201,7 @@ private struct Answer: View {
                 .onChange(of: waiting, initial: true) { announce(waiting) }
             }
             MarkdownView(text: item.text)
+            if let sources = item.sources, !live { SourcesView(sources: sources) }
             if let ended { Text(ended).font(.callout).foregroundStyle(.secondary) }
             if !live {
                 HStack(spacing: 2) {

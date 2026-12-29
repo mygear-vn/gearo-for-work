@@ -1,7 +1,7 @@
 import Foundation
 import Observation
 
-public enum Page: Sendable { case chat, models, settings }
+public enum Page: Sendable { case chat, documents, models, settings }
 
 /// Một tin nhắn trên màn hình. Là class để chữ mới chỉ làm vẽ lại đúng tin đó.
 @MainActor @Observable
@@ -12,6 +12,7 @@ public final class MessageItem: Identifiable {
     public private(set) var state: Message.State
     public private(set) var model: String?
     public private(set) var facts: String?
+    public private(set) var sources: [Source]?
     @ObservationIgnored private var parsed: MarkdownStream?
     public private(set) var version = 0
 
@@ -41,6 +42,7 @@ public final class MessageItem: Identifiable {
         }
         if state != m.state { state = m.state }
         model = m.model
+        if sources != m.sources { sources = m.sources }
         if let n = m.tokens, let speed = m.tokensPerSec, n > 0 { facts = "\(n) token · \(Int(speed.rounded())) token/s" }
     }
 }
@@ -52,6 +54,10 @@ public final class Store {
     public private(set) var status: Status?
     public private(set) var conversations: [Conversation] = []
     public private(set) var models: [InstalledModel] = []
+    public private(set) var workspaces: [Workspace] = []
+    public private(set) var documents: [Document] = []
+    /// Lọc danh sách cuộc trò chuyện ở thanh bên.
+    public var filter = ""
     public private(set) var loaded = false
     public private(set) var open: String?
     public private(set) var messages: [MessageItem] = []
@@ -91,7 +97,7 @@ public final class Store {
     public func apply(_ event: Event) {
         switch event {
         case .hello(let version):
-            if version != 1 {
+            if version != 2 {
                 fatal = t("Bộ xử lý và giao diện khác phiên bản. Hãy cài lại ứng dụng.",
                     "The app and its core are different versions. Reinstall the app.")
             }
@@ -101,8 +107,13 @@ public final class Store {
         case .status(let s):
             if s.generating == nil { (thinking, dropped) = (false, 0) }
             status = s
-        case .library(let c, let m):
-            (conversations, models, loaded) = (c, m, true)
+        case .library(let l):
+            // Chỉ gán phần đổi để không vẽ lại cả cửa sổ.
+            if workspaces != l.workspaces { workspaces = l.workspaces }
+            if documents != l.documents { documents = l.documents }
+            if conversations != l.conversations { conversations = l.conversations }
+            if models != l.models { models = l.models }
+            loaded = true
         case .conversation(let id, let list):
             if open != id { editing = nil }
             (open, sending) = (id, false)
@@ -146,6 +157,17 @@ public final class Store {
     public var title: String {
         conversations.first { $0.id == open }?.title ?? t("Cuộc trò chuyện mới", "New chat")
     }
+    public var workspace: Workspace? { workspaces.first { $0.id == settings?.workspace } }
+    /// Câu hỏi sắp gửi có được tìm trong tài liệu không.
+    public var asksDocuments: Bool { settings?.useDocuments == true && !documents.isEmpty }
+    /// Khớp không phân biệt hoa thường và dấu, để gõ "hop dong" vẫn ra "Hợp đồng".
+    public var filtered: [Conversation] {
+        let f = filter.trimmingCharacters(in: .whitespaces).replacing("đ", with: "d").replacing("Đ", with: "D")
+        if f.isEmpty { return conversations }
+        return conversations.filter {
+            $0.title.replacing("đ", with: "d").replacing("Đ", with: "D").range(of: f, options: [.caseInsensitive, .diacriticInsensitive]) != nil
+        }
+    }
     public var engine: EngineOption? { status?.engines.first(where: \.current) }
 
     // MARK: Hành động
@@ -156,6 +178,12 @@ public final class Store {
         page = .chat
         editing = nil
         if conversation != open || conversation == nil { send(.openConversation(conversation)) }
+    }
+
+    public func select(workspace id: String) {
+        guard id != settings?.workspace else { return }
+        (editing, filter) = (nil, "")
+        send(.selectWorkspace(id))
     }
 
     public func submit() {

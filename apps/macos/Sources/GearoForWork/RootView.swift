@@ -14,6 +14,7 @@ struct RootView: View {
             ZStack {
                 switch store.page {
                 case .chat: ChatPage().transition(.opacity)
+                case .documents: DocumentsPage().transition(.opacity)
                 case .models: ModelsPage().transition(.opacity)
                 case .settings: SettingsPage().transition(.opacity)
                 }
@@ -105,26 +106,35 @@ struct Sidebar: View {
     @State private var deleting: Conversation?
 
     var body: some View {
+        @Bindable var store = store
         List(selection: selection) {
             Section(store.t("Gần đây", "Recent")) {
-                ForEach(store.conversations) { c in
+                ForEach(store.filtered) { c in
                     Text(c.title).lineLimit(1).tag(c.id).help(c.title)
                         .contextMenu { Button(store.t("Xóa…", "Delete…"), role: .destructive) { deleting = c } }
                         .swipeActions { Button(store.t("Xóa", "Delete"), role: .destructive) { deleting = c } }
                 }
             }
         }
-        .animation(Motion.message, value: store.conversations)
+        .overlay {
+            if !store.filter.isEmpty, store.filtered.isEmpty { ContentUnavailableView.search(text: store.filter) }
+        }
+        .searchable(text: $store.filter, placement: .sidebar, prompt: store.t("Tìm cuộc trò chuyện", "Search chats"))
+        .animation(Motion.message, value: store.filtered)
         .onDeleteCommand { deleting = store.conversations.first { $0.id == store.open } }
         .safeAreaInset(edge: .top, spacing: 0) {
-            Button { store.show(nil) } label: {
-                Label(store.t("Cuộc trò chuyện mới", "New chat"), systemImage: "square.and.pencil").frame(maxWidth: .infinity)
+            VStack(spacing: 8) {
+                WorkspaceMenu()
+                Button { store.show(nil) } label: {
+                    Label(store.t("Cuộc trò chuyện mới", "New chat"), systemImage: "square.and.pencil").frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.borderedProminent).tint(.brand).controlSize(.large)
             }
-            .buttonStyle(.borderedProminent).tint(.brand).controlSize(.large)
             .padding(.horizontal, 12).padding(.vertical, 8)
         }
         .safeAreaInset(edge: .bottom, spacing: 0) {
             VStack(alignment: .leading, spacing: 2) {
+                row(store.t("Tài liệu", "Documents"), "doc.text.magnifyingglass", .documents)
                 row("Models", "cpu", .models)
                 row(store.t("Cài đặt", "Settings"), "gearshape", .settings)
                 if let s = store.status {

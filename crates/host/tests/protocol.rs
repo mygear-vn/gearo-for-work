@@ -65,7 +65,7 @@ fn kind(k: &'static str) -> impl Fn(&Value) -> bool {
 fn a_session_from_hello_to_close() {
     let dir = tempfile::tempdir().unwrap();
     let mut core = Core::start(dir.path());
-    assert_eq!(core.until(|_| true)["protocol"], 1, "hello phải tới đầu tiên");
+    assert_eq!(core.until(|_| true)["protocol"], 2, "hello phải tới đầu tiên");
     core.until(kind("library"));
 
     core.send(r#"{"cmd":"change","arg":{"key":"theme","value":"light"}}"#);
@@ -124,4 +124,43 @@ fn the_guard_stops_only_its_own_engine() {
     let status = fake.wait().unwrap();
     assert!(survived, "tắt nhầm tiến trình khác");
     assert!(!status.success());
+}
+
+/// Không gian làm việc và tài liệu, đọc qua tiến trình con thật có sandbox.
+#[test]
+fn documents_belong_to_the_open_workspace() {
+    let data = tempfile::tempdir().unwrap();
+    let files = tempfile::tempdir().unwrap();
+    let pdf =
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../documents/tests/fixtures/hop-dong-du-lieu-test.pdf");
+    std::fs::copy(pdf, files.path().join("Hợp đồng.pdf")).unwrap();
+    std::fs::write(files.path().join("Nội quy.txt"), "Giờ làm việc từ 8:00 đến 17:30.").unwrap();
+    std::fs::write(files.path().join("hỏng.docx"), "không phải Word").unwrap();
+
+    let mut core = Core::start(data.path());
+    let first = core.until(kind("library"));
+    assert_eq!(first["workspaces"].as_array().unwrap().len(), 1);
+    core.send(r#"{"cmd":"createWorkspace","arg":"Pháp chế"}"#);
+    let made = core.until(|v| v["type"] == "library" && v["workspaces"].as_array().unwrap().len() == 2);
+    let legal = made["workspaces"][1]["id"].as_str().unwrap().to_string();
+
+    let folder = serde_json::json!({"cmd": "addDocuments", "arg": [files.path()]});
+    core.send(&folder.to_string());
+    // File hỏng được báo tên, hai file kia vẫn vào kho.
+    let failed = core.until(kind("failed"));
+    assert!(failed["error"].as_str().unwrap().starts_with("hỏng.docx: "), "{failed}");
+    core.send(&format!(r#"{{"cmd":"selectWorkspace","arg":"{legal}"}}"#));
+    let docs = core.until(|v| v["type"] == "library" && v["documents"].as_array().unwrap().len() == 2);
+    let names: Vec<_> = docs["documents"].as_array().unwrap().iter().map(|d| d["name"].as_str().unwrap()).collect();
+    assert_eq!(names, ["Hợp đồng.pdf", "Nội quy.txt"]);
+
+    core.send(r#"{"cmd":"selectWorkspace","arg":"default"}"#);
+    core.until(|v| v["type"] == "library" && v["documents"].as_array().unwrap().is_empty());
+
+    let csv = files.path().join("nhat-ky.csv");
+    core.send(&serde_json::json!({"cmd": "exportAudit", "arg": csv}).to_string());
+    core.send(&format!(r#"{{"cmd":"deleteWorkspace","arg":"{legal}"}}"#));
+    core.until(|v| v["type"] == "library" && v["workspaces"].as_array().unwrap().len() == 1);
+    assert!(std::fs::read_to_string(csv).unwrap().contains("document.added"));
+    core.close();
 }

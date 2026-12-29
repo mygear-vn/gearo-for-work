@@ -12,6 +12,7 @@ workspace = true
 [dependencies]
 serde.workspace = true
 gfw-core.workspace = true
+gfw-documents.workspace = true
 gfw-security.workspace = true
 gfw-storage.workspace = true
 gfw-models.workspace = true
@@ -20,6 +21,7 @@ serde_json.workspace = true
 sysinfo.workspace = true
 tokio.workspace = true
 tokio-util.workspace = true
+uuid.workspace = true
 
 [dev-dependencies]
 tempfile.workspace = true

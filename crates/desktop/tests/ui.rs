@@ -60,7 +60,7 @@ impl App {
 }
 
 fn conversation(s: &Storage, title: &str, messages: usize) -> String {
-    let id = s.create_conversation(title).unwrap();
+    let id = s.create_conversation("default", title).unwrap();
     for i in 0..messages {
         let (role, text) = if i % 2 == 0 {
             (Role::User, format!("Câu hỏi {i}"))

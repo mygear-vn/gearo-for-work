@@ -36,10 +36,14 @@ struct Composer: View {
             }
             .padding(.leading, 14).padding([.trailing, .vertical], 6)
             .modifier(ComposerSurface(focused: focused))
-            Text(store.busyElsewhere
-                ? store.t("Đang trả lời ở cuộc trò chuyện khác, đợi xong rồi gửi.", "Another chat is being answered. Send when it is done.")
-                : store.t("Return để gửi, Shift+Return để xuống dòng.", "Return to send, Shift+Return for a new line."))
-                .font(.caption).foregroundStyle(.secondary).padding(.leading, 14)
+            HStack(spacing: 12) {
+                DocumentsToggle()
+                Text(store.busyElsewhere
+                    ? store.t("Đang trả lời ở cuộc trò chuyện khác, đợi xong rồi gửi.", "Another chat is being answered. Send when it is done.")
+                    : store.t("Return để gửi, Shift+Return để xuống dòng.", "Return to send, Shift+Return for a new line."))
+                    .foregroundStyle(.secondary)
+            }
+            .font(.caption).padding(.leading, 14)
         }
         .frame(maxWidth: 760).padding(.horizontal, 24).padding(.bottom, 12).padding(.top, 4).frame(maxWidth: .infinity)
         .animation(Motion.message, value: store.editing)

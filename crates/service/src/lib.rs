@@ -2,6 +2,7 @@
 //! Giao diện chỉ đi qua `bus`; `Service` là lõi chạy phía sau.
 
 pub mod bus;
+pub mod documents;
 mod generate;
 pub mod guard;
 pub mod text;
@@ -9,7 +10,9 @@ pub mod text;
 pub use gfw_core as core;
 pub use gfw_models as models;
 pub use gfw_security::sandbox::Isolation;
-pub use gfw_storage::{AuditEntry, Conversation, Message, Metrics, ModelRecord, Role, Status};
+pub use gfw_storage::{
+    AuditEntry, Conversation, Document, Message, Metrics, ModelRecord, Passage, Role, Status, Workspace,
+};
 
 use gfw_core::{Error, Paths, Result, Settings};
 use gfw_inference::llama::{self, LlamaServer};
@@ -76,6 +79,8 @@ pub struct Live {
     pub generation: Option<Generation>,
     pub transfers: HashMap<String, Transfer>,
     pub importing: bool,
+    /// Số tài liệu đang chờ đọc.
+    pub reading: usize,
     pub error: Option<Arc<Error>>,
     pub hardware: Hardware,
     pub free_disk: u64,
@@ -146,11 +151,24 @@ impl Inner {
     /// Các file cần tải cho một mục trong danh mục, cùng nơi lưu.
     fn files(&self, id: &str) -> Vec<(&'static Source, PathBuf)> {
         if let Some(m) = catalog().model(id) {
-            return vec![(&m.source, self.models_dir().join(&m.file))];
+            let dir = self.models_dir();
+            return m.files().map(|(file, s)| (s, dir.join(file))).collect();
         }
         let Some(e) = catalog().engine(id) else { return vec![] };
         let dir = self.paths.engines();
         e.files.iter().enumerate().map(|(i, f)| (f, gfw_models::engine::package(&dir, e, i))).collect()
+    }
+
+    fn has_model(&self, id: &str) -> bool {
+        self.storage.models().is_ok_and(|l| l.iter().any(|m| m.id == id))
+    }
+
+    fn unboosted(&self) -> Vec<String> {
+        let dir = self.models_dir();
+        let missing = |m: &&ModelEntry| {
+            m.draft.as_ref().is_some_and(|d| !dir.join(&d.file).is_file()) && dir.join(&m.file).is_file()
+        };
+        catalog().models.iter().filter(missing).map(|m| m.id.clone()).collect()
     }
 
     fn update_settings(&self, change: impl FnOnce(&mut Settings)) -> Result<(Settings, Settings)> {
@@ -269,7 +287,11 @@ impl Service {
         let instance = std::fs::File::create(paths.data.join("lock"))?;
         instance.try_lock().map_err(|_| Error::AlreadyRunning)?;
         let storage = Storage::open(&paths.db())?;
-        let settings = storage.settings()?;
+        let mut settings = storage.settings()?;
+        let workspaces = storage.workspaces()?;
+        if !workspaces.iter().any(|w| w.id == settings.workspace) {
+            settings.workspace = workspaces.first().map(|w| w.id.clone()).unwrap_or_default();
+        }
         let inner = Arc::new(Inner {
             gate: NetGate::new(settings.offline_lock),
             settings: Mutex::new(settings),
@@ -291,8 +313,9 @@ impl Service {
         for id in catalog().models.iter().map(|m| &m.id).chain(engines) {
             let files = inner.files(id);
             let started = files.iter().any(|(_, d)| part_path(d).exists());
-            // Gói engine đã tải xong mà còn nằm đây nghĩa là gói kế tiếp chưa xong.
-            let waiting = catalog().engine(id).is_some() && files.iter().any(|(_, d)| d.exists());
+            // Gói đã tải xong mà còn nằm đây nghĩa là gói kế tiếp chưa xong.
+            // Model nhiều file cũng vậy, cho tới khi nó có trong danh sách đã cài.
+            let waiting = !inner.has_model(id) && files.iter().any(|(_, d)| d.exists());
             if started || waiting {
                 let t = Transfer { phase: Phase::Paused, ..progress_of(&files) };
                 inner.live(|l| drop(l.transfers.insert(id.clone(), t)));
@@ -348,10 +371,62 @@ impl Service {
         self.inner.storage.audit_log(200)
     }
 
+    /// Toàn bộ nhật ký ra CSV mở được bằng Excel.
+    pub fn export_audit(&self, path: &Path) -> Result<()> {
+        let mut csv = String::from("\u{feff}time_unix,action,detail\r\n");
+        for e in self.inner.storage.audit_log(u32::MAX)? {
+            csv += &format!("{},{},{}\r\n", e.at, cell(&e.action), cell(&e.detail));
+        }
+        std::fs::write(path, csv)?;
+        self.inner.audit("audit.exported", &path.display().to_string());
+        Ok(())
+    }
+
+    // ---- Không gian làm việc ----
+
+    pub fn create_workspace(&self, name: &str) -> Result<()> {
+        let Some(name) = workspace_name(name) else { return Ok(()) };
+        let id = self.inner.storage.create_workspace(&name)?;
+        self.inner.audit("workspace.created", &name);
+        self.select_workspace(&id)
+    }
+
+    pub fn rename_workspace(&self, id: &str, name: &str) -> Result<()> {
+        let Some(name) = workspace_name(name) else { return Ok(()) };
+        self.inner.storage.rename_workspace(id, &name)?;
+        self.inner.audit("workspace.renamed", &name);
+        self.inner.live(|l| l.revision += 1);
+        Ok(())
+    }
+
+    pub fn select_workspace(&self, id: &str) -> Result<()> {
+        if self.inner.storage.workspaces()?.iter().any(|w| w.id == id) {
+            self.update_settings(|s| s.workspace = id.into())?;
+        }
+        self.inner.live(|l| l.revision += 1);
+        Ok(())
+    }
+
+    /// Xóa một không gian cùng mọi thứ bên trong. Không gian cuối cùng được giữ lại.
+    pub fn delete_workspace(&self, id: &str) -> Result<()> {
+        let all = self.inner.storage.workspaces()?;
+        let (Some(gone), Some(next)) = (all.iter().find(|w| w.id == id), all.iter().find(|w| w.id != id)) else {
+            return Ok(());
+        };
+        let answering = self.live().generation.map(|g| g.conversation);
+        if answering.is_some_and(|c| self.inner.storage.workspace_of(&c).is_ok_and(|w| w == id)) {
+            self.stop();
+        }
+        self.inner.storage.delete_workspace(id)?;
+        self.inner.audit("workspace.deleted", &gone.name);
+        let open = self.settings().workspace;
+        self.select_workspace(if open == id { &next.id } else { &open })
+    }
+
     // ---- Lịch sử ----
 
     pub fn conversations(&self) -> Result<Vec<Conversation>> {
-        self.inner.storage.conversations()
+        self.inner.storage.conversations(&self.settings().workspace)
     }
 
     pub fn messages(&self, conversation: &str) -> Result<Vec<Message>> {
@@ -417,7 +492,11 @@ impl Service {
     /// Tải engine hoặc model theo id trong danh mục. Chỉ gọi sau khi người dùng xác nhận nguồn.
     pub fn download(&self, id: &str) {
         let engine = catalog().engines_for(&self.live().hardware).into_iter().find(|e| e.id == id);
-        let files = self.inner.files(id);
+        let mut files = self.inner.files(id);
+        // Model đã có mà thiếu phần tăng tốc thì chỉ tải phần đó, không băm lại file nhiều GB.
+        if self.inner.has_model(id) {
+            files.retain(|(_, dest)| !dest.is_file());
+        }
         if files.is_empty() || (engine.is_none() && catalog().model(id).is_none()) {
             return self.inner.fail(Error::Unsupported(id.into()));
         }
@@ -473,8 +552,8 @@ impl Service {
             return Ok(());
         }
         for (_, dest) in self.inner.files(id) {
-            // Chỉ xóa phần đang tải dở và gói engine tạm, không đụng tới model đã tải xong.
-            let whole = catalog().engine(id).map(|_| dest.clone());
+            // Chỉ xóa phần của lần tải dở, không đụng tới model đã dùng được.
+            let whole = (!self.inner.has_model(id)).then(|| dest.clone());
             for path in [Some(part_path(&dest)), whole].into_iter().flatten() {
                 match std::fs::remove_file(path) {
                     Err(e) if e.kind() != std::io::ErrorKind::NotFound => return Err(e.into()),
@@ -520,8 +599,12 @@ impl Service {
         if matches!(&self.live().engine, Engine::Ready { model, .. } if *model == m.path) {
             self.unload();
         }
-        if !m.imported && m.path.exists() {
-            std::fs::remove_file(&m.path)?;
+        if !m.imported {
+            let rest = catalog().model(id).into_iter().flat_map(|e| e.files().skip(1));
+            let rest = rest.map(|(file, _)| m.path.with_file_name(file));
+            for path in std::iter::once(m.path.clone()).chain(rest).filter(|p| p.exists()) {
+                std::fs::remove_file(path)?;
+            }
         }
         self.inner.storage.delete_model(id)?;
         self.inner.audit("model.deleted", &m.name);
@@ -547,7 +630,7 @@ impl Service {
         let model = self.ready_to_generate()?;
         let id = match conversation {
             Some(id) => id.to_string(),
-            None => self.inner.storage.create_conversation(&title_from(text))?,
+            None => self.inner.storage.create_conversation(&self.settings().workspace, &title_from(text))?,
         };
         self.inner.storage.add_message(&id, Role::User, text, Status::Done, None)?;
         self.generate(&id, model)?;
@@ -622,24 +705,33 @@ impl Inner {
             self.transfer(id, src, dest, offset, cancel).await?;
             self.audit("download.verified", &format!("{id} sha256 {}", src.sha256));
             offset += src.size;
+            // Đủ các file bắt buộc là dùng được ngay; phần tăng tốc tải sau, lỗi cũng không sao.
+            if let Some(m) = catalog().model(id)
+                && !self.has_model(id)
+                && self.files(id)[..=m.parts.len()].iter().all(|(_, d)| d.is_file())
+            {
+                self.register(m)?;
+            }
         }
-        if let Some(e) = catalog().engine(id) {
-            self.install_engine(e, files.iter().map(|f| f.1.clone()).collect()).await
-        } else if let Some(m) = catalog().model(id) {
-            self.storage.save_model(&ModelRecord {
-                id: m.id.clone(),
-                name: format!("{} {}", m.name, m.quantization),
-                path: files[0].1.clone(),
-                size: m.source.size,
-                sha256: m.source.sha256.clone(),
-                license: m.license.clone(),
-                imported: false,
-                context_max: m.context_max,
-            })?;
-            self.select_if_none(&m.id)
-        } else {
-            Ok(())
+        match catalog().engine(id) {
+            Some(e) => self.install_engine(e, files.iter().map(|f| f.1.clone()).collect()).await,
+            None => Ok(()),
         }
+    }
+
+    fn register(&self, m: &ModelEntry) -> Result<()> {
+        self.storage.save_model(&ModelRecord {
+            id: m.id.clone(),
+            name: format!("{} {}", m.name, m.quantization),
+            path: self.models_dir().join(&m.file),
+            size: m.size(),
+            sha256: m.source.sha256.clone(),
+            license: m.license.clone(),
+            imported: false,
+            context_max: m.context_max,
+        })?;
+        self.live(|l| l.revision += 1);
+        self.select_if_none(&m.id)
     }
 
     /// Cài rồi chạy thử. Bộ chạy cho GPU mà không thấy GPU nào thì không dùng,
@@ -725,6 +817,17 @@ fn inspect_import(path: &Path) -> Result<ModelRecord> {
         imported: true,
         context_max: info.context_max,
     })
+}
+
+fn workspace_name(name: &str) -> Option<String> {
+    let name: String = name.trim().chars().take(60).collect();
+    (!name.is_empty()).then_some(name)
+}
+
+/// Ô CSV. Excel chạy ô bắt đầu bằng các dấu này như công thức, nên thêm dấu nháy đơn.
+fn cell(text: &str) -> String {
+    let guard = if text.starts_with(['=', '+', '-', '@']) { "'" } else { "" };
+    format!("\"{guard}{}\"", text.replace('"', "\"\""))
 }
 
 fn title_from(text: &str) -> String {

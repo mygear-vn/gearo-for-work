@@ -44,6 +44,7 @@ struct SettingsPage: View {
                 }
                 Section {
                     LabeledContent {
+                        Button(store.t("Xuất CSV…", "Export CSV…")) { export() }
                         Button(showLog ? store.t("Ẩn", "Hide") : store.t("Xem", "Show")) {
                             if !showLog { store.send(.loadAudit) }
                             showLog.toggle()
@@ -51,8 +52,8 @@ struct SettingsPage: View {
                         .accessibilityLabel(showLog ? store.t("Ẩn nhật ký", "Hide the log") : store.t("Xem nhật ký", "Show the log"))
                     } label: {
                         Text(store.t("Nhật ký hoạt động", "Activity log"))
-                        Text(store.t("Các lần tải, bật engine và đổi khóa ngoại tuyến. Nhật ký chỉ nằm trên máy này, không ghi nội dung trò chuyện.",
-                            "Downloads, engine starts and offline lock changes. The log stays on this Mac and never contains chat text."))
+                        Text(store.t("Các lần tải, bật engine, thêm hay xóa tài liệu và đổi khóa ngoại tuyến. Nhật ký chỉ nằm trên máy này, có tên file nhưng không có nội dung trò chuyện.",
+                            "Downloads, engine starts, documents added or removed, and offline lock changes. The log stays on this Mac; it has file names but never chat text."))
                     }
                     if showLog {
                         ForEach(store.audit.indices, id: \.self) { i in
@@ -74,6 +75,13 @@ struct SettingsPage: View {
         .formStyle(.grouped)
         .animation(Motion.page, value: showLog)
         .navigationTitle(store.t("Cài đặt", "Settings"))
+    }
+
+    private func export() {
+        let panel = NSSavePanel()
+        panel.nameFieldStringValue = "gearo-nhat-ky.csv"
+        panel.allowedContentTypes = [.commaSeparatedText]
+        if panel.runModal() == .OK, let url = panel.url { store.send(.exportAudit(url.path)) }
     }
 
     /// Giá trị luôn là cái lõi đã lưu; bấm chỉ gửi yêu cầu đổi.

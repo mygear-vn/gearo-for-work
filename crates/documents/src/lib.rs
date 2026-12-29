@@ -1,0 +1,213 @@
+//! Đọc chữ từ tài liệu văn phòng rồi cắt thành đoạn để tìm kiếm.
+//! File tới từ bên ngoài nên hàm `read` chỉ được gọi trong tiến trình con có sandbox, xem `gfw_service::documents`.
+
+mod office;
+
+use gfw_core::{Error, Result};
+use serde::{Deserialize, Serialize};
+use std::path::Path;
+
+/// Các đuôi file đọc được.
+pub const EXTENSIONS: [&str; 9] = ["pdf", "docx", "xlsx", "xls", "ods", "pptx", "txt", "md", "csv"];
+pub const MAX_FILE: u64 = 100_000_000;
+/// Chữ lấy ra từ một file; quá mức này thường là file cố tình nén để làm treo máy.
+pub const MAX_TEXT: usize = 20_000_000;
+
+/// Chỗ của đoạn chữ trong file gốc, để người đọc mở ra đối chiếu.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Place {
+    Page(u32),
+    Slide(u32),
+    /// Tên trang tính và dòng đầu của đoạn.
+    Sheet(String, u32),
+    /// Tiêu đề gần nhất phía trên. Rỗng nếu chưa có tiêu đề nào.
+    Heading(String),
+    Line(u32),
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Section {
+    pub place: Place,
+    pub text: String,
+}
+
+pub fn supported(path: &Path) -> bool {
+    extension(path).is_some_and(|e| EXTENSIONS.contains(&e.as_str()))
+}
+
+fn extension(path: &Path) -> Option<String> {
+    Some(path.extension()?.to_str()?.to_lowercase())
+}
+
+fn bad(e: impl std::fmt::Display) -> Error {
+    Error::InvalidFile(e.to_string())
+}
+
+pub fn read(path: &Path) -> Result<Vec<Section>> {
+    if std::fs::metadata(path)?.len() > MAX_FILE {
+        return Err(Error::DocumentTooLarge);
+    }
+    let sections = match extension(path).as_deref() {
+        Some("pdf") => pdf(path)?,
+        Some("docx") => office::docx(path)?,
+        Some("pptx") => office::pptx(path)?,
+        Some("xlsx" | "xls" | "ods") => office::sheets(path)?,
+        Some("md") => headings(&text_file(path)?),
+        Some("txt" | "csv") => lines(&text_file(path)?),
+        _ => return Err(Error::DocumentUnsupported),
+    };
+    let size: usize = sections.iter().map(|s| s.text.len()).sum();
+    if size > MAX_TEXT {
+        return Err(Error::DocumentTooLarge);
+    }
+    if sections.iter().all(|s| s.text.trim().is_empty()) {
+        return Err(Error::DocumentHasNoText);
+    }
+    Ok(sections)
+}
+
+fn pdf(path: &Path) -> Result<Vec<Section>> {
+    let pages = pdf_extract::extract_text_by_pages(path).map_err(bad)?;
+    Ok(pages.into_iter().zip(1..).map(|(text, n)| Section { place: Place::Page(n), text }).collect())
+}
+
+/// UTF-8, hoặc UTF-16 có dấu nhận biết như file do Notepad và Excel lưu.
+fn text_file(path: &Path) -> Result<String> {
+    let raw = std::fs::read(path)?;
+    let utf16 = |from: fn([u8; 2]) -> u16| {
+        let units: Vec<u16> = raw[2..].as_chunks::<2>().0.iter().map(|b| from(*b)).collect();
+        String::from_utf16(&units).map_err(|_| Error::DocumentEncoding)
+    };
+    match raw.as_slice() {
+        [0xFF, 0xFE, ..] => utf16(u16::from_le_bytes),
+        [0xFE, 0xFF, ..] => utf16(u16::from_be_bytes),
+        [0xEF, 0xBB, 0xBF, rest @ ..] => String::from_utf8(rest.to_vec()).map_err(|_| Error::DocumentEncoding),
+        _ => String::from_utf8(raw).map_err(|_| Error::DocumentEncoding),
+    }
+}
+
+/// Mỗi 40 dòng một mục, để trích dẫn chỉ được gần đúng chỗ.
+fn lines(text: &str) -> Vec<Section> {
+    let all: Vec<&str> = text.lines().collect();
+    let part = |(i, l): (usize, &[&str])| Section { place: Place::Line(i as u32 * 40 + 1), text: l.join("\n") };
+    all.chunks(40).enumerate().map(part).collect()
+}
+
+fn headings(text: &str) -> Vec<Section> {
+    let mut out = vec![Section { place: Place::Heading(String::new()), text: String::new() }];
+    let mut code = false;
+    for line in text.lines() {
+        code ^= line.trim_start().starts_with("```");
+        let title = line.trim_start_matches('#');
+        if !code && title.len() < line.len() && title.starts_with(' ') {
+            out.push(Section { place: Place::Heading(title.trim().into()), text: String::new() });
+        }
+        if let Some(s) = out.last_mut() {
+            s.text += line;
+            s.text.push('\n');
+        }
+    }
+    out
+}
+
+/// Độ dài một đoạn, tính theo ký tự; khoảng 300 token tiếng Việt.
+const CHUNK: usize = 900;
+/// Phần lặp lại của đoạn trước, để câu nằm ở chỗ cắt không mất ngữ cảnh.
+const OVERLAP: usize = 120;
+
+/// Cắt ở ranh giới dòng hoặc câu. Không bao giờ gộp hai trang để trích dẫn luôn đúng trang.
+pub fn chunks(sections: &[Section]) -> Vec<Section> {
+    let mut out: Vec<Section> = vec![];
+    for s in sections {
+        let clean = tidy(&s.text);
+        let mut rest = clean.as_str();
+        while !rest.is_empty() {
+            let end = cut(rest, CHUNK);
+            let text = rest[..end].trim();
+            if !text.is_empty() {
+                out.push(Section { place: s.place.clone(), text: text.into() });
+            }
+            if end == rest.len() {
+                break;
+            }
+            // Lùi lại một chút, tới đầu một từ.
+            let back = rest[..end].char_indices().rev().nth(OVERLAP).map_or(0, |(i, _)| i);
+            let next = rest[back..end].find(char::is_whitespace).map_or(end, |i| back + i);
+            rest = rest[if next == 0 { end } else { next }..].trim_start();
+        }
+    }
+    out
+}
+
+/// Vị trí cắt, tính theo byte, không vượt quá `max` ký tự.
+fn cut(s: &str, max: usize) -> usize {
+    let Some((limit, _)) = s.char_indices().nth(max) else { return s.len() };
+    let window = &s[..limit];
+    let half = limit / 2;
+    let after = |i: usize, len: usize| (i + len > half).then_some(i + len);
+    window
+        .rfind('\n')
+        .and_then(|i| after(i, 1))
+        .or_else(|| window.rfind(". ").and_then(|i| after(i, 2)))
+        .or_else(|| window.rfind(' ').and_then(|i| after(i, 1)))
+        .unwrap_or(limit)
+}
+
+/// Bỏ khoảng trắng thừa trong dòng và dòng trống liên tiếp.
+fn tidy(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    for line in text.lines() {
+        let words: Vec<&str> = line.split_whitespace().collect();
+        if !words.is_empty() {
+            out += &words.join(" ");
+            out.push('\n');
+        }
+    }
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn chunks_are_bounded_overlap_and_lose_nothing() {
+        let text: String = (0..900).map(|i| format!("từ{i}{}", if i % 13 == 0 { ". " } else { " " })).collect();
+        let pages = [
+            Section { place: Place::Page(1), text: text.clone() },
+            Section { place: Place::Page(2), text: "Trang hai ngắn.".into() },
+        ];
+        let c = chunks(&pages);
+        assert!(c.len() > 5);
+        assert!(c.iter().all(|c| c.text.chars().count() <= CHUNK));
+        let all: String = c.iter().map(|c| format!("{} ", c.text)).collect();
+        for i in 0..900 {
+            assert!(all.contains(&format!("từ{i}")), "mất từ{i}");
+        }
+        assert_eq!(c.last().unwrap(), &pages[1], "không gộp hai trang");
+        // Chữ dài không có khoảng trắng vẫn phải dừng.
+        assert!(chunks(&[Section { place: Place::Line(1), text: "ữ".repeat(5000) }]).len() >= 5);
+    }
+
+    #[test]
+    fn text_encodings() {
+        let dir = tempfile::tempdir().unwrap();
+        let p = dir.path().join("a.txt");
+        let units: Vec<u8> = "Đơn giá".encode_utf16().flat_map(u16::to_le_bytes).collect();
+        std::fs::write(&p, [&[0xFF, 0xFE], units.as_slice()].concat()).unwrap();
+        assert_eq!(read(&p).unwrap()[0].text, "Đơn giá");
+        std::fs::write(&p, [0x80, 0x81, 0x41]).unwrap();
+        assert!(matches!(read(&p), Err(Error::DocumentEncoding)));
+        std::fs::write(&p, " \n ").unwrap();
+        assert!(matches!(read(&p), Err(Error::DocumentHasNoText)));
+        assert!(read(&dir.path().join("a.exe")).is_err());
+    }
+
+    #[test]
+    fn markdown_headings_become_places() {
+        let s = headings("mở đầu\n# Điều 1\nnội dung\n```\n# không phải tiêu đề\n```\n");
+        assert_eq!(s.len(), 2);
+        assert_eq!(s[1].place, Place::Heading("Điều 1".into()));
+    }
+}

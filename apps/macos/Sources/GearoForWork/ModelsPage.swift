@@ -18,6 +18,12 @@ struct DownloadRequest: Identifiable {
         total = (engine?.bytes ?? 0) + (model?.bytes ?? 0)
     }
 
+    /// Chỉ phần tăng tốc của một model đã có.
+    @MainActor init(boost m: CatalogModel, store: Store) {
+        (ids, total) = ([m.id], m.boostBytes)
+        lines = [store.t("Phần tăng tốc", "Speed-up") + " \(m.name) (\(m.license)), \(m.boost ?? "") \(store.t("từ", "from")) \(m.host)"]
+    }
+
     var size: String { total.formatted(.byteCount(style: .file)) }
 }
 
@@ -207,9 +213,10 @@ struct ModelsPage: View {
         }
     }
 
-    private func installed(_ m: InstalledModel, _ s: Status) -> some View {
+    @ViewBuilder private func installed(_ m: InstalledModel, _ s: Status) -> some View {
+        let offer = s.models.first { $0.id == m.id }
         let active = store.activeModel?.id == m.id
-        return LabeledContent {
+        LabeledContent {
             Button(active ? store.t("Đang dùng", "In use") : store.t("Dùng", "Use")) { store.send(.selectModel(m.id)) }
                 .disabled(active || s.generating != nil).accessibilityLabel(store.t("Dùng \(m.name)", "Use \(m.name)"))
             Button(m.imported ? store.t("Gỡ…", "Remove…") : store.t("Xóa…", "Delete…"), role: .destructive) { deleting = m }
@@ -217,6 +224,18 @@ struct ModelsPage: View {
         } label: {
             Text(m.name)
             Text(m.info)
+        }
+        if let offer, let t = offer.transfer {
+            TransferRow(id: m.id, name: store.t("Phần tăng tốc của \(offer.name)", "Speed-up for \(offer.name)"), transfer: t)
+        } else if let offer, let size = offer.boost {
+            LabeledContent {
+                Button(store.t("Tải \(size)…", "Download \(size)…")) { request = .init(boost: offer, store: store) }
+                    .accessibilityLabel(store.t("Tải phần tăng tốc cho \(offer.name)", "Download the speed-up for \(offer.name)"))
+            } label: {
+                Label(store.t("Tăng tốc \(offer.name)", "Speed up \(offer.name)"), systemImage: "bolt")
+                Text(store.t("Model phụ đoán trước vài chữ để trả lời nhanh hơn, không đổi chất lượng.",
+                    "A small helper model guesses the next words so answers come faster, with the same quality."))
+            }
         }
     }
 

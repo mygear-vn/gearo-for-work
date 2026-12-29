@@ -90,7 +90,7 @@ private let sample = """
 }
 
 private func message(_ id: Int64, _ role: Message.Role, _ text: String) -> Message {
-    Message(id: id, role: role, content: text, state: .done, model: nil, tokens: nil, tokensPerSec: nil)
+    Message(id: id, role: role, content: text, state: .done, model: nil, tokens: nil, tokensPerSec: nil, sources: nil)
 }
 
 @MainActor @Test func streamAppendsAndKeepsRows() {
@@ -168,4 +168,26 @@ func talksToTheRealCore() async throws {
     }
     let long = MarkdownStream((1...40).map { "\($0). mục" }.joined(separator: "\n"))
     #expect(long.settled.count == 39)
+}
+
+@MainActor @Test func documentsAndWorkspacesReachTheStore() throws {
+    func event(_ json: String) throws -> Event { try JSONDecoder().decode(Event.self, from: Data(json.utf8)) }
+    let s = Store()
+    var sent: [Command] = []
+    s.connect { sent.append($0) }
+    s.apply(try event(#"{"type":"settings","lang":"vi","theme":"dark","uiScale":100,"offlineLock":false,"contextTokens":8192,"thinking":false,"activeModel":null,"workspace":"w2","useDocuments":true,"status":null}"#))
+    #expect(!s.asksDocuments, "chưa có tài liệu thì không tìm")
+    s.apply(try event(#"{"type":"library","workspaces":[{"id":"default","name":"Cá nhân"},{"id":"w2","name":"Pháp chế"}],"documents":[{"id":"d","name":"a.pdf","path":"/a.pdf","size":"1 KB","chunks":2}],"conversations":[{"id":"1","title":"Hợp đồng thuê"},{"id":"2","title":"Lịch họp"}],"models":[]}"#))
+    #expect(s.asksDocuments && s.workspace?.name == "Pháp chế")
+    s.filter = "hop dong"
+    #expect(s.filtered.map(\.id) == ["1"])
+    s.filter = "Đồng"
+    #expect(s.filtered.map(\.id) == ["1"])
+    s.select(workspace: "w2")
+    s.select(workspace: "default")
+    #expect(sent == [.selectWorkspace("default")] && s.filter.isEmpty)
+    s.apply(try event(#"{"type":"conversation","id":"1","messages":[{"id":1,"role":"assistant","content":"x [1]","state":"done","model":null,"tokens":null,"tokensPerSec":null,"sources":[{"number":1,"name":"a.pdf","path":"/a.pdf","place":"trang 2","text":"đoạn","cited":true}]}]}"#))
+    #expect(s.messages.first?.sources?.first?.place == "trang 2")
+    let line = String(decoding: Command.renameWorkspace(id: "w2", name: "Nhân sự").line, as: UTF8.self)
+    #expect(line.contains(#""name":"Nhân sự""#) && line.contains("renameWorkspace"))
 }

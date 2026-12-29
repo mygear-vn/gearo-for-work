@@ -462,7 +462,18 @@
    "kv_bytes_per_token": 6144,
    "fixed_bytes": 13000000,
    "active_bytes": 1410000000,
-   "rank": 3
+   "rank": 3,
+   "draft": {
+    "file": "mtp-gemma-4-E2B-it-Q4_0.gguf",
+    "url": "https://huggingface.co/ggml-org/gemma-4-E2B-it-GGUF/resolve/2a8538c2e2d4687953a86c422c7c623cfd022880/mtp-gemma-4-E2B-it-Q4_0.gguf",
+    "hosts": [
+     "huggingface.co",
+     ".huggingface.co",
+     ".hf.co"
+    ],
+    "size": 59235872,
+    "sha256": "718d3a44057924d5840c65a0aeedf7929366adeeda92a2006955ccabaf645ef4"
+   }
   },
   {
    "id": "qwen3-4b-q4",
@@ -528,7 +539,18 @@
    "kv_bytes_per_token": 16384,
    "fixed_bytes": 42000000,
    "active_bytes": 2830000000,
-   "rank": 6
+   "rank": 6,
+   "draft": {
+    "file": "mtp-gemma-4-E4B-it-Q4_0.gguf",
+    "url": "https://huggingface.co/ggml-org/gemma-4-E4B-it-GGUF/resolve/8903cb408c7df39cde2ed15fac397e6d7be92951/mtp-gemma-4-E4B-it-Q4_0.gguf",
+    "hosts": [
+     "huggingface.co",
+     ".huggingface.co",
+     ".hf.co"
+    ],
+    "size": 59678240,
+    "sha256": "d19a11e4fd5019967d9296f77f4d3e139c8903909f70c3a9cf009c9af4b9b88d"
+   }
   },
   {
    "id": "gemma-4-12b-q4",
@@ -550,7 +572,40 @@
    "kv_bytes_per_token": 16384,
    "fixed_bytes": 503000000,
    "active_bytes": 6975879296,
-   "rank": 7
+   "rank": 7,
+   "draft": {
+    "file": "mtp-gemma-4-12B-it-Q4_0.gguf",
+    "url": "https://huggingface.co/ggml-org/gemma-4-12B-it-GGUF/resolve/501d13dba70e3c02b1b12c78fd9e6b08ad413960/mtp-gemma-4-12B-it-Q4_0.gguf",
+    "hosts": [
+     "huggingface.co",
+     ".huggingface.co",
+     ".hf.co"
+    ],
+    "size": 253708960,
+    "sha256": "b894e614824dfc2746b26d3c3ba78c50000a464382682502392b4325257b7602"
+   }
+  },
+  {
+   "id": "qwen3-14b-q4",
+   "name": "Qwen3 14B",
+   "quantization": "Q4_K_M",
+   "license": "Apache-2.0",
+   "note_vi": "Soạn thảo tiếng Việt và xuất JSON. Cho máy Apple Pro từ 24 GB hoặc GPU rời từ 16 GB.",
+   "note_en": "Vietnamese writing and JSON output. For Apple Pro machines from 24 GB or graphics cards from 16 GB.",
+   "file": "Qwen3-14B-Q4_K_M.gguf",
+   "url": "https://huggingface.co/Qwen/Qwen3-14B-GGUF/resolve/530227a7d994db8eca5ab5ced2fb692b614357fd/Qwen3-14B-Q4_K_M.gguf",
+   "hosts": [
+    "huggingface.co",
+    ".huggingface.co",
+    ".hf.co"
+   ],
+   "size": 9001752960,
+   "sha256": "500a8806e85ee9c83f3ae08420295592451379b4f8cf2d0f41c15dffeb6b81f0",
+   "context_max": 40960,
+   "kv_bytes_per_token": 163840,
+   "fixed_bytes": 0,
+   "active_bytes": 9001753632,
+   "rank": 8
   },
   {
    "id": "gpt-oss-20b",
@@ -572,7 +627,7 @@
    "kv_bytes_per_token": 24576,
    "fixed_bytes": 10000000,
    "active_bytes": 3190000000,
-   "rank": 8
+   "rank": 9
   },
   {
    "id": "gemma-4-26b-a4b-q4",
@@ -594,7 +649,18 @@
    "kv_bytes_per_token": 20480,
    "fixed_bytes": 315000000,
    "active_bytes": 2390000000,
-   "rank": 9
+   "rank": 10,
+   "draft": {
+    "file": "mtp-gemma-4-26B-A4B-it-Q4_0.gguf",
+    "url": "https://huggingface.co/ggml-org/gemma-4-26B-A4B-it-GGUF/resolve/1ca99aae748b4b01f609fa51eb23682ee5f00b85/mtp-gemma-4-26B-A4B-it-Q4_0.gguf",
+    "hosts": [
+     "huggingface.co",
+     ".huggingface.co",
+     ".hf.co"
+    ],
+    "size": 251939520,
+    "sha256": "e00b0ce326d03d8f6f6972ad2320fe90b6ff25a3da5fc51bec15efe283052aa2"
+   }
   },
   {
    "id": "gemma-4-31b-q4",
@@ -616,7 +682,75 @@
    "kv_bytes_per_token": 81920,
    "fixed_bytes": 1260000000,
    "active_bytes": 17651001568,
-   "rank": 10
+   "rank": 11,
+   "draft": {
+    "file": "mtp-gemma-4-31B-it-Q4_0.gguf",
+    "url": "https://huggingface.co/ggml-org/gemma-4-31B-it-GGUF/resolve/f39d380138390ea246513ff0f087352f3cfc3a1b/mtp-gemma-4-31B-it-Q4_0.gguf",
+    "hosts": [
+     "huggingface.co",
+     ".huggingface.co",
+     ".hf.co"
+    ],
+    "size": 279956160,
+    "sha256": "f8f1b8c89b72da2b7391d6fe29d26dd373efe9624a3d5b3f0e99e62579b12c08"
+   }
+  },
+  {
+   "id": "qwen4-35b-a3b-q4",
+   "name": "Qwen 4 35B MoE",
+   "quantization": "Q4_K_M",
+   "license": "Apache-2.0",
+   "note_vi": "Ngữ cảnh rất dài, mỗi chữ chỉ dùng một phần nhỏ của model. Cho máy từ 48 GB bộ nhớ hợp nhất hoặc GPU rời 32 GB.",
+   "note_en": "Very long context, and each word uses only a small part of the model. For machines from 48 GB of unified memory or 32 GB graphics cards.",
+   "file": "Qwen4-35B-A3B-Q4_K_M-00001-of-00003.gguf",
+   "url": "https://huggingface.co/ggml-org/Qwen4-35B-A3B-GGUF/resolve/3491e7cd686ae33d406931faf76db98fc6cb9c06/Qwen4-35B-A3B-Q4_K_M-00001-of-00003.gguf",
+   "hosts": [
+    "huggingface.co",
+    ".huggingface.co",
+    ".hf.co"
+   ],
+   "size": 10948032,
+   "sha256": "3541f3a49fa532033534566924d059f408365636fb0bb7e43743e3a1868e972c",
+   "context_max": 1048576,
+   "kv_bytes_per_token": 20480,
+   "fixed_bytes": 300000000,
+   "active_bytes": 4000000000,
+   "parts": [
+    {
+     "file": "Qwen4-35B-A3B-Q4_K_M-00002-of-00003.gguf",
+     "url": "https://huggingface.co/ggml-org/Qwen4-35B-A3B-GGUF/resolve/3491e7cd686ae33d406931faf76db98fc6cb9c06/Qwen4-35B-A3B-Q4_K_M-00002-of-00003.gguf",
+     "hosts": [
+      "huggingface.co",
+      ".huggingface.co",
+      ".hf.co"
+     ],
+     "size": 27989660224,
+     "sha256": "5adee87dac6970b651dae0221d822f8ffbe99f3dbd49b9f654c750ae091a0634"
+    },
+    {
+     "file": "Qwen4-35B-A3B-Q4_K_M-00003-of-00003.gguf",
+     "url": "https://huggingface.co/ggml-org/Qwen4-35B-A3B-GGUF/resolve/3491e7cd686ae33d406931faf76db98fc6cb9c06/Qwen4-35B-A3B-Q4_K_M-00003-of-00003.gguf",
+     "hosts": [
+      "huggingface.co",
+      ".huggingface.co",
+      ".hf.co"
+     ],
+     "size": 4897230240,
+     "sha256": "70d8ede707bb6c36bdd91c3d728b76378e61a991177cdcc7b65bee70dde5f5e7"
+    }
+   ],
+   "draft": {
+    "file": "mtp-Qwen4-35B-A3B-Q4_0.gguf",
+    "url": "https://huggingface.co/ggml-org/Qwen4-35B-A3B-GGUF/resolve/3491e7cd686ae33d406931faf76db98fc6cb9c06/mtp-Qwen4-35B-A3B-Q4_0.gguf",
+    "hosts": [
+     "huggingface.co",
+     ".huggingface.co",
+     ".hf.co"
+    ],
+    "size": 1087188640,
+    "sha256": "a0ffbc982c16e9a51d47a1cd71259ee1aef68bcf37f1435b1d6df23949e2ae57"
+   },
+   "rank": 12
   },
   {
    "id": "gpt-oss-120b",
@@ -638,7 +772,7 @@
    "kv_bytes_per_token": 36864,
    "fixed_bytes": 10000000,
    "active_bytes": 4210000000,
-   "rank": 11
+   "rank": 13
   }
  ]
 }

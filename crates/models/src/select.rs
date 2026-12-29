@@ -92,9 +92,8 @@ pub fn fit(m: &ModelEntry, hw: &Hardware, context: u32) -> Fit {
 /// Model tốt nhất vừa bộ nhớ, đủ nhanh và đủ chỗ trên ổ đĩa.
 /// Máy quá yếu cho mọi model thì lấy model nhẹ nhất còn chạy được.
 pub fn recommend<'a>(models: &'a [ModelEntry], hw: &Hardware, free_disk: u64, context: u32) -> Option<&'a ModelEntry> {
-    let usable = |want: Fit| {
-        models.iter().filter(move |m| fit(m, hw, context) == want && required_space(m.source.size) <= free_disk)
-    };
+    let usable =
+        |want: Fit| models.iter().filter(move |m| fit(m, hw, context) == want && required_space(m.size()) <= free_disk);
     usable(Fit::Good).max_by_key(|m| m.rank).or_else(|| usable(Fit::Slow).min_by_key(|m| m.active_bytes))
 }
 
@@ -147,12 +146,15 @@ mod tests {
         assert_eq!(pick(&mac("Apple M1", 8), 200), Some("qwen3-4b-q4"));
         assert_eq!(pick(&mac("Apple M1", 16), 200), Some("gemma-4-e4b-q4"));
         assert_eq!(pick(&mac("Apple M2", 24), 200), Some("gemma-4-26b-a4b-q4"));
-        assert_eq!(pick(&mac("Apple M4 Max", 64), 200), Some("gemma-4-31b-q4"));
+        assert_eq!(pick(&mac("Apple M4 Pro", 24), 200), Some("gemma-4-26b-a4b-q4"));
+        assert_eq!(pick(&mac("Apple M4 Pro", 48), 200), Some("qwen4-35b-a3b-q4"));
+        assert_eq!(pick(&mac("Apple M4 Max", 36), 200), Some("gemma-4-31b-q4"));
+        assert_eq!(pick(&mac("Apple M4 Max", 64), 200), Some("qwen4-35b-a3b-q4"));
         assert_eq!(pick(&pc("linux", "aarch64", 119, nv(None)), 500), Some("gpt-oss-120b"));
         // GPU rời.
         assert_eq!(pick(&pc("windows", "x86_64", 32, nv(Some(8))), 200), Some("gemma-4-26b-a4b-q4"));
         assert_eq!(pick(&pc("windows", "x86_64", 16, nv(Some(12))), 200), Some("gemma-4-26b-a4b-q4"));
-        assert_eq!(pick(&pc("linux", "x86_64", 32, gpu(Vendor::Amd, Some(24), 0, 0)), 200), Some("gemma-4-31b-q4"));
+        assert_eq!(pick(&pc("linux", "x86_64", 32, gpu(Vendor::Amd, Some(24), 0, 0)), 200), Some("qwen4-35b-a3b-q4"));
         // Chỉ CPU: model MoE chỉ đọc một phần nhỏ trọng số mỗi chữ nên vẫn nhanh.
         assert_eq!(pick(&pc("linux", "x86_64", 32, None), 200), Some("gemma-4-26b-a4b-q4"));
         assert_eq!(pick(&pc("linux", "x86_64", 16, None), 200), Some("gemma-4-e4b-q4"));

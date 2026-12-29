@@ -4,7 +4,7 @@ use gpui_kit::prelude::*;
 use gpui_kit::{Bounds, TitlebarOptions, WindowBounds, WindowOptions, px, size};
 
 fn main() {
-    if gfw_service::guard::main() {
+    if gfw_service::documents::main() || gfw_service::guard::main() {
         return;
     }
     let Some(paths) = Paths::standard() else {

@@ -1,13 +1,17 @@
 //! SQLite: cuộc trò chuyện, tin nhắn, model, cấu hình và nhật ký hành động.
 //! Nhật ký không bao giờ chứa nội dung prompt hay câu trả lời.
 
+pub mod search;
+
 use gfw_core::{Error, Result, Settings};
 use rusqlite::{Connection, OptionalExtension, Row, params};
+use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, MutexGuard};
 use std::time::{SystemTime, UNIX_EPOCH};
 
-const MIGRATIONS: &[&str] = &[r"
+const MIGRATIONS: &[&str] = &[
+    r"
 CREATE TABLE workspaces(id TEXT PRIMARY KEY, name TEXT NOT NULL, created_at INTEGER NOT NULL);
 INSERT INTO workspaces VALUES('default', 'Cá nhân', 0);
 CREATE TABLE conversations(
@@ -32,7 +36,24 @@ CREATE TABLE models(
   imported INTEGER NOT NULL, context_max INTEGER NOT NULL, created_at INTEGER NOT NULL);
 CREATE TABLE settings(id INTEGER PRIMARY KEY CHECK(id = 1), json TEXT NOT NULL);
 CREATE TABLE audit(id INTEGER PRIMARY KEY AUTOINCREMENT, at INTEGER NOT NULL, action TEXT NOT NULL, detail TEXT NOT NULL);
-"];
+",
+    r"
+CREATE TABLE documents(
+  id TEXT PRIMARY KEY,
+  workspace_id TEXT NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
+  name TEXT NOT NULL, path TEXT NOT NULL, size INTEGER NOT NULL, created_at INTEGER NOT NULL,
+  UNIQUE(workspace_id, path));
+CREATE TABLE chunks(
+  id INTEGER PRIMARY KEY,
+  document_id TEXT NOT NULL REFERENCES documents(id) ON DELETE CASCADE,
+  place TEXT NOT NULL, text TEXT NOT NULL);
+CREATE INDEX chunks_by_document ON chunks(document_id);
+CREATE VIRTUAL TABLE chunk_index USING fts5(
+  body, plain, content='', contentless_delete=1, tokenize='unicode61 remove_diacritics 0');
+CREATE TRIGGER chunk_removed AFTER DELETE ON chunks BEGIN DELETE FROM chunk_index WHERE rowid=old.id; END;
+ALTER TABLE messages ADD COLUMN sources TEXT;
+",
+];
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Role {
@@ -95,6 +116,34 @@ pub struct Message {
     pub status: Status,
     pub model: Option<String>,
     pub metrics: Option<Metrics>,
+    /// Đoạn tài liệu đã đưa cho model, theo số [1], [2]… `None` khi không hỏi tài liệu,
+    /// rỗng khi đã tìm mà không thấy gì.
+    pub sources: Option<Vec<Passage>>,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Workspace {
+    pub id: String,
+    pub name: String,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Document {
+    pub id: String,
+    pub name: String,
+    pub path: PathBuf,
+    pub size: u64,
+    pub chunks: u32,
+}
+
+/// Một đoạn trích. Nội dung được lưu kèm câu trả lời nên vẫn đối chiếu được sau khi xóa tài liệu.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Passage {
+    pub name: String,
+    pub path: PathBuf,
+    /// Chỗ trong tài liệu, ở dạng JSON của `gfw_documents::Place`.
+    pub place: String,
+    pub text: String,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -183,16 +232,126 @@ impl Storage {
         self.exec("INSERT INTO settings VALUES(1,?1) ON CONFLICT(id) DO UPDATE SET json=?1", [json]).map(drop)
     }
 
-    pub fn create_conversation(&self, title: &str) -> Result<String> {
+    pub fn workspaces(&self) -> Result<Vec<Workspace>> {
+        self.list("SELECT id,name FROM workspaces ORDER BY created_at, rowid", [], |r| {
+            Ok(Workspace { id: r.get(0)?, name: r.get(1)? })
+        })
+    }
+
+    pub fn create_workspace(&self, name: &str) -> Result<String> {
         let id = uuid::Uuid::new_v4().to_string();
-        self.exec("INSERT INTO conversations VALUES(?1,'default',?2,?3)", params![id, title, now()])?;
+        self.exec("INSERT INTO workspaces VALUES(?1,?2,?3)", params![id, name, now()])?;
         Ok(id)
     }
 
-    pub fn conversations(&self) -> Result<Vec<Conversation>> {
-        self.list("SELECT id,title,updated_at FROM conversations ORDER BY updated_at DESC, rowid DESC", [], |r| {
-            Ok(Conversation { id: r.get(0)?, title: r.get(1)?, updated_at: r.get(2)? })
-        })
+    pub fn rename_workspace(&self, id: &str, name: &str) -> Result<()> {
+        self.exec("UPDATE workspaces SET name=?2 WHERE id=?1", [id, name]).map(drop)
+    }
+
+    /// Xóa cả cuộc trò chuyện và tài liệu bên trong.
+    pub fn delete_workspace(&self, id: &str) -> Result<()> {
+        self.exec("DELETE FROM workspaces WHERE id=?1", [id])?;
+        self.compact_index()
+    }
+
+    pub fn documents(&self, workspace: &str) -> Result<Vec<Document>> {
+        self.list(
+            "SELECT id,name,path,size,(SELECT count(*) FROM chunks WHERE document_id=d.id) FROM documents d
+             WHERE workspace_id=?1 ORDER BY name COLLATE NOCASE",
+            [workspace],
+            |r| {
+                Ok(Document {
+                    id: r.get(0)?,
+                    name: r.get(1)?,
+                    path: PathBuf::from(r.get::<_, String>(2)?),
+                    size: r.get::<_, i64>(3)? as u64,
+                    chunks: r.get(4)?,
+                })
+            },
+        )
+    }
+
+    /// Thêm tài liệu cùng các đoạn `(chỗ, chữ)`. Cùng đường dẫn thì thay bản cũ.
+    pub fn save_document(&self, workspace: &str, path: &Path, size: u64, chunks: &[(String, String)]) -> Result<()> {
+        let name = path.file_name().unwrap_or_default().to_string_lossy();
+        let full = path.to_str().ok_or_else(|| Error::InvalidFile("path is not valid UTF-8".into()))?;
+        let id = uuid::Uuid::new_v4().to_string();
+        let mut db = self.db();
+        let tx = db.transaction().map_err(sql)?;
+        tx.execute("DELETE FROM documents WHERE workspace_id=?1 AND path=?2", [workspace, full]).map_err(sql)?;
+        tx.execute(
+            "INSERT INTO documents VALUES(?1,?2,?3,?4,?5,?6)",
+            params![id, workspace, name, full, size as i64, now()],
+        )
+        .map_err(sql)?;
+        for (place, text) in chunks {
+            tx.execute("INSERT INTO chunks(document_id,place,text) VALUES(?1,?2,?3)", [&id, place, text])
+                .map_err(sql)?;
+            // Tên file cũng tìm được: "trong hợp đồng Minh An, …".
+            let body = search::normal(&format!("{name}\n{text}"));
+            tx.execute(
+                "INSERT INTO chunk_index(rowid,body,plain) VALUES(last_insert_rowid(),?1,?2)",
+                [&body, &search::plain(&body)],
+            )
+            .map_err(sql)?;
+        }
+        tx.commit().map_err(sql)
+    }
+
+    pub fn delete_document(&self, id: &str) -> Result<()> {
+        self.exec("DELETE FROM documents WHERE id=?1", [id])?;
+        self.compact_index()
+    }
+
+    /// Chỉ mục FTS giữ từ của đoạn đã xóa cho tới lần gộp kế tiếp; gộp ngay để không còn dấu vết.
+    fn compact_index(&self) -> Result<()> {
+        self.exec("INSERT INTO chunk_index(chunk_index) VALUES('optimize')", [])?;
+        // WAL cũng còn bản cũ của các trang vừa xóa.
+        let _ = self.db().query_row("PRAGMA wal_checkpoint(TRUNCATE)", [], |_| Ok(()));
+        Ok(())
+    }
+
+    /// Các đoạn hợp với câu hỏi nhất trong một không gian làm việc, tốt nhất đứng đầu.
+    pub fn search(&self, workspace: &str, question: &str, limit: u32) -> Result<Vec<Passage>> {
+        let Some((column, terms)) = search::query(question) else { return Ok(vec![]) };
+        let find = |column: &str| {
+            self.list(
+                "SELECT d.name,d.path,c.place,c.text,bm25(chunk_index) AS score FROM chunk_index
+                 JOIN chunks c ON c.id=chunk_index.rowid JOIN documents d ON d.id=c.document_id
+                 WHERE chunk_index MATCH ?1 AND d.workspace_id=?2 ORDER BY score LIMIT ?3",
+                params![format!("{column} : ({terms})"), workspace, limit],
+                |r| {
+                    let path = PathBuf::from(r.get::<_, String>(1)?);
+                    let passage = Passage { name: r.get(0)?, path, place: r.get(2)?, text: r.get(3)? };
+                    Ok((passage, r.get::<_, f64>(4)?))
+                },
+            )
+        };
+        let mut hits = find(column)?;
+        // Điểm bm25 càng âm càng tốt. Bỏ các đoạn kém xa đoạn tốt nhất.
+        let best = hits.first().map_or(0.0, |h| h.1);
+        hits.retain(|h| h.1 <= best * 0.35);
+        Ok(hits.into_iter().map(|h| h.0).collect())
+    }
+
+    pub fn create_conversation(&self, workspace: &str, title: &str) -> Result<String> {
+        let id = uuid::Uuid::new_v4().to_string();
+        self.exec("INSERT INTO conversations VALUES(?1,?2,?3,?4)", params![id, workspace, title, now()])?;
+        Ok(id)
+    }
+
+    pub fn conversations(&self, workspace: &str) -> Result<Vec<Conversation>> {
+        self.list(
+            "SELECT id,title,updated_at FROM conversations WHERE workspace_id=?1 ORDER BY updated_at DESC, rowid DESC",
+            [workspace],
+            |r| Ok(Conversation { id: r.get(0)?, title: r.get(1)?, updated_at: r.get(2)? }),
+        )
+    }
+
+    pub fn workspace_of(&self, conversation: &str) -> Result<String> {
+        self.db()
+            .query_row("SELECT workspace_id FROM conversations WHERE id=?1", [conversation], |r| r.get(0))
+            .map_err(sql)
     }
 
     pub fn delete_conversation(&self, id: &str) -> Result<()> {
@@ -201,7 +360,7 @@ impl Storage {
 
     pub fn messages(&self, conversation: &str) -> Result<Vec<Message>> {
         self.list(
-            "SELECT seq,role,content,status,model,tokens,tokens_per_sec,first_token_ms FROM messages
+            "SELECT seq,role,content,status,model,tokens,tokens_per_sec,first_token_ms,sources FROM messages
              WHERE conversation_id=?1 AND superseded=0 ORDER BY seq",
             [conversation],
             |r| {
@@ -218,6 +377,7 @@ impl Storage {
                     status: Status::parse(&r.get::<_, String>(3)?),
                     model: r.get(4)?,
                     metrics,
+                    sources: r.get::<_, Option<String>>(8)?.and_then(|s| serde_json::from_str(&s).ok()),
                 })
             },
         )
@@ -256,6 +416,11 @@ impl Storage {
             ],
         )
         .map(drop)
+    }
+
+    pub fn set_sources(&self, message: i64, sources: &[Passage]) -> Result<()> {
+        let json = serde_json::to_string(sources).map_err(|e| Error::Storage(e.to_string()))?;
+        self.exec("UPDATE messages SET sources=?2 WHERE seq=?1", params![message, json]).map(drop)
     }
 
     /// Ẩn một tin nhắn và mọi tin sau nó. Dữ liệu cũ vẫn còn trong cơ sở dữ liệu.
@@ -317,7 +482,7 @@ mod tests {
         let path = dir.path().join("t.sqlite");
         let conv = {
             let s = Storage::open(&path).unwrap();
-            let conv = s.create_conversation("Báo cáo quý").unwrap();
+            let conv = s.create_conversation("default", "Báo cáo quý").unwrap();
             s.add_message(&conv, Role::User, "Xin chào", Status::Done, None).unwrap();
             let id = s.add_message(&conv, Role::Assistant, "", Status::Streaming, Some("m")).unwrap();
             s.update_message(id, "Đang viết dở", Status::Streaming, None).unwrap();
@@ -337,8 +502,8 @@ mod tests {
     fn supersede_and_delete() {
         let dir = tempfile::tempdir().unwrap();
         let s = Storage::open(&dir.path().join("t.sqlite")).unwrap();
-        let conv = s.create_conversation("a").unwrap();
-        let other = s.create_conversation("b").unwrap();
+        let conv = s.create_conversation("default", "a").unwrap();
+        let other = s.create_conversation("default", "b").unwrap();
         s.add_message(&conv, Role::User, "1", Status::Done, None).unwrap();
         let second = s.add_message(&conv, Role::Assistant, "2", Status::Done, None).unwrap();
         s.add_message(&other, Role::User, "khác", Status::Done, None).unwrap();
@@ -347,7 +512,43 @@ mod tests {
         assert_eq!(s.messages(&other).unwrap().len(), 1, "cuộc trò chuyện khác không bị ảnh hưởng");
         s.delete_conversation(&conv).unwrap();
         assert!(s.messages(&conv).unwrap().is_empty());
-        assert_eq!(s.conversations().unwrap().len(), 1);
+        assert_eq!(s.conversations("default").unwrap().len(), 1);
+    }
+
+    #[test]
+    fn documents_stay_inside_their_workspace() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("t.sqlite");
+        let s = Storage::open(&path).unwrap();
+        let hr = s.create_workspace("Nhân sự").unwrap();
+        let chunk = |t: &str| ("\"x\"".to_string(), t.to_string());
+        let contract = [
+            chunk("Phạt vi phạm: chậm giao hàng chịu phạt 0,1% mỗi ngày."),
+            chunk("Bảo hành 24 tháng cho toàn bộ máy tính xách tay."),
+        ];
+        s.save_document("default", Path::new("/a/hợp đồng.pdf"), 10, &contract).unwrap();
+        s.save_document(&hr, Path::new("/a/lương.xlsx"), 10, &[chunk("Lương thử việc bằng 85% lương chính thức.")])
+            .unwrap();
+        let find = |w: &str, q: &str| s.search(w, q, 5).unwrap().into_iter().map(|p| p.text).collect::<Vec<_>>();
+        assert!(find("default", "Chậm giao hàng bị phạt bao nhiêu?")[0].starts_with("Phạt vi phạm"));
+        assert!(find("default", "thoi han bao hanh")[0].starts_with("Bảo hành"));
+        assert!(find("default", "lương thử việc").is_empty(), "không được thấy tài liệu của phòng khác");
+        assert_eq!(find(&hr, "lương thử việc").len(), 1);
+
+        // Thêm lại cùng file là thay bản cũ, không nhân đôi.
+        s.save_document("default", Path::new("/a/hợp đồng.pdf"), 11, &contract[..1]).unwrap();
+        assert_eq!(s.documents("default").unwrap()[0].chunks, 1);
+        assert!(find("default", "bảo hành").is_empty());
+
+        // Xóa là mất hẳn khỏi file dữ liệu, kể cả trong chỉ mục.
+        s.delete_workspace(&hr).unwrap();
+        assert!(find(&hr, "lương").is_empty());
+        // Kiểm tra khi dữ liệu còn đang mở, như lúc ứng dụng đang chạy.
+        let wal = std::fs::read(dir.path().join("t.sqlite-wal")).unwrap_or_default();
+        let raw = [std::fs::read(&path).unwrap(), wal].concat();
+        for word in ["Lương thử việc", "thử", "85%"] {
+            assert!(!raw.windows(word.len()).any(|w| w == word.as_bytes()), "còn sót: {word}");
+        }
     }
 
     #[test]

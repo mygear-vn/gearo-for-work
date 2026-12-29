@@ -45,6 +45,9 @@ cargo run --release -p gfw-desktop
 - Bật Giảm chuyển động trong Cài đặt hệ thống: tin mới chỉ hiện dần, không trồi lên.
 - Đổi cỡ chữ 125, 150, 200%: chữ trò chuyện và ô nhập to lên, không bị cắt.
 
+- Mục Tài liệu: kéo một file PDF và một thư mục vào, đợi đọc xong, hỏi một câu có trong file. Bấm nguồn dưới câu trả lời, so với trang trong file gốc.
+- Ở nút không gian làm việc: tạo, đổi tên, chuyển qua lại, xóa. Trò chuyện và tài liệu của không gian này không được hiện ở không gian kia.
+
 ## Trình đọc màn hình
 
 Bật VoiceOver, NVDA hoặc Orca. Dùng Tab đi hết các nút; mỗi nút phải đọc tên. Gửi một tin; "Đang nạp model" và lỗi phải được đọc lên.

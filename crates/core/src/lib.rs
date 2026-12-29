@@ -55,6 +55,17 @@ pub enum Error {
     ContextFull { need: usize, limit: usize },
     #[error("invalid file: {0}")]
     InvalidFile(String),
+    #[error("document type is not supported")]
+    DocumentUnsupported,
+    #[error("document is too large")]
+    DocumentTooLarge,
+    #[error("document has no text")]
+    DocumentHasNoText,
+    #[error("document encoding is unknown")]
+    DocumentEncoding,
+    /// Nhiều file trong cùng một lần thêm: tên và lý do.
+    #[error("{} documents could not be read", .0.len())]
+    Documents(Vec<(String, Error)>),
     #[error("unsafe archive: {0}")]
     UnsafeArchive(String),
     #[error("unsupported platform: {0}")]
@@ -130,6 +141,40 @@ impl Error {
                 format!("Không dùng được file này: {d}"),
                 format!("This file cannot be used: {d}"),
             ),
+            Error::DocumentUnsupported => lang
+                .pick(
+                    "Chưa đọc được loại file này. Dùng PDF, Word (.docx), Excel, PowerPoint (.pptx), TXT, Markdown hoặc CSV.",
+                    "This file type cannot be read. Use PDF, Word (.docx), Excel, PowerPoint (.pptx), TXT, Markdown or CSV.",
+                )
+                .into(),
+            Error::DocumentTooLarge => lang
+                .pick(
+                    "Tài liệu quá lớn. Hãy tách thành các file nhỏ hơn 100 MB.",
+                    "The document is too large. Split it into files under 100 MB.",
+                )
+                .into(),
+            Error::DocumentHasNoText => lang
+                .pick(
+                    "Tài liệu không có chữ để đọc. Bản quét hoặc ảnh chụp cần được nhận dạng chữ (OCR) trước.",
+                    "The document has no readable text. Scans and photos need text recognition (OCR) first.",
+                )
+                .into(),
+            Error::DocumentEncoding => lang
+                .pick(
+                    "File không dùng bảng mã UTF-8. Mở file và lưu lại với mã UTF-8 rồi thêm lại.",
+                    "The file is not in UTF-8. Save it again as UTF-8, then add it once more.",
+                )
+                .into(),
+            Error::Documents(list) => {
+                let shown: Vec<_> = list.iter().take(5).map(|(n, e)| format!("{n}: {}", e.message(lang))).collect();
+                let more = list.len() - shown.len();
+                let tail = if more == 0 {
+                    String::new()
+                } else {
+                    lang.pick(format!("\nVà {more} file khác."), format!("\nAnd {more} more files."))
+                };
+                shown.join("\n") + &tail
+            }
             Error::UnsafeArchive(d) => lang.pick(
                 format!("Gói cài đặt có nội dung không an toàn nên đã bị từ chối: {d}"),
                 format!("The package was rejected because its contents are unsafe: {d}"),
@@ -253,6 +298,10 @@ pub struct Settings {
     pub engine: Option<String>,
     /// Bộ chạy đã cài nhưng chạy thử không được trên máy này.
     pub failed_engines: Vec<String>,
+    /// Không gian làm việc đang mở.
+    pub workspace: String,
+    /// Tìm trong tài liệu của không gian trước khi trả lời.
+    pub use_documents: bool,
 }
 
 impl Default for Settings {
@@ -269,6 +318,8 @@ impl Default for Settings {
             active_model: None,
             engine: None,
             failed_engines: vec![],
+            workspace: "default".into(),
+            use_documents: true,
         }
     }
 }

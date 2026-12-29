@@ -4,7 +4,7 @@
 |---|---|---|
 | M0 | Thiết kế, ADR, mô hình đe dọa | Xong |
 | M1 | Chat ngoại tuyến với GGUF, chọn engine và model theo máy, giao diện native | macOS (SwiftUI) chạy được. Còn: gõ bằng bộ gõ thật, WinUI 3, thử Linux |
-| M2 | Đọc PDF, DOCX, XLSX, PPTX, ảnh; tìm kiếm có trích dẫn | Chưa bắt đầu |
+| M2 | Đọc PDF, DOCX, XLSX, PPTX, ảnh; tìm kiếm có trích dẫn | Hỏi đáp có trích dẫn và không gian làm việc chạy được trên macOS. Còn: ảnh và bản quét (OCR), tìm theo nghĩa, giao diện Linux |
 | M3 | Agent có cấp quyền từng việc, nhật ký, hoàn tác | Chưa bắt đầu |
 | M4 | Ghi âm cuộc họp, nhận dạng và đọc tiếng Việt, tạo ảnh qua ComfyUI | Chưa bắt đầu |
 | M5 | Bộ cài đã ký, cập nhật, hỗ trợ | Chưa bắt đầu |

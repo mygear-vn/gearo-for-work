@@ -7,8 +7,12 @@ Cập nhật 29/12/2026. PASS nghĩa là đã chạy thật và quan sát đư�
 | Giao diện | SwiftUI: PASS | GPUI: CHƯA KIỂM THỬ | GPUI: CHƯA KIỂM THỬ | WinUI 3: chưa viết |
 | Biên dịch lõi `gearo-core` | PASS | CHƯA KIỂM THỬ | CHƯA KIỂM THỬ | CHƯA KIỂM THỬ |
 | Chat ngoại tuyến, stream, dừng, sửa, lưu, mở lại | PASS | CHƯA KIỂM THỬ | CHƯA KIỂM THỬ | Chưa có giao diện |
-| Tải engine, model, SHA-256, tải tiếp | PASS ở lõi và bản GPUI; bấm tải trong app SwiftUI CHƯA KIỂM THỬ | CHƯA KIỂM THỬ | CHƯA KIỂM THỬ | CHƯA KIỂM THỬ |
+| Tải engine, model, SHA-256, tải tiếp | PASS; trong app SwiftUI đã bấm tải phần tăng tốc 59 MB, chưa thử tạm dừng và tiếp tục | CHƯA KIỂM THỬ | CHƯA KIỂM THỬ | CHƯA KIỂM THỬ |
 | Lõi sập: báo lỗi, engine tắt theo, khởi động lại | PASS | CHƯA KIỂM THỬ | CHƯA KIỂM THỬ | CHƯA KIỂM THỬ |
+| Tăng tốc MTP, và bỏ qua khi file hỏng | PASS với Gemma 4 E4B | CHƯA KIỂM THỬ | CHƯA KIỂM THỬ | CHƯA KIỂM THỬ |
+| Không gian làm việc tách trò chuyện và tài liệu | PASS | Lõi có, giao diện chưa | Lõi có, giao diện chưa | Chưa có giao diện |
+| Hỏi đáp có trích dẫn trên PDF, DOCX, XLSX, PPTX | PASS với tài liệu mẫu | Lõi có, giao diện chưa | Lõi có, giao diện chưa | Chưa có giao diện |
+| Kéo thả file, hộp chọn file, tạo và xóa không gian bằng chuột | CHƯA KIỂM THỬ | | | |
 | Hệ điều hành chặn mạng của engine | PASS | Chưa làm | Chưa làm | Chưa làm |
 | Nền tối và sáng | PASS | CHƯA KIỂM THỬ | CHƯA KIỂM THỬ | Chưa có giao diện |
 | Cỡ chữ 200% trong app SwiftUI | PASS | | | |
@@ -28,6 +32,6 @@ Cập nhật 29/12/2026. PASS nghĩa là đã chạy thật và quan sát đư�
 | Windows x64: CUDA 13, CUDA 12, Vulkan, CPU | PASS | CHƯA KIỂM THỬ |
 | Windows ARM64: CUDA 13, OpenCL Adreno, Vulkan, CPU | PASS | CHƯA KIỂM THỬ |
 
-Chưa hỗ trợ: Mac Intel (llama.cpp không phát hành bản này), ROCm, SYCL, OpenVINO, NPU, MLX, và nối tới Ollama, vLLM hay LM Studio có sẵn.
+Chưa hỗ trợ: Mac Intel (llama.cpp không phát hành bản này), ROCm, SYCL, OpenVINO, NPU, MLX (lý do ở [ADR 0006](adr/0006-engine-model-theo-may.md)), và nối tới Ollama, vLLM hay LM Studio có sẵn.
 
 Cách tự thử các ô còn trống: [thu-tay.md](thu-tay.md).
