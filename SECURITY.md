@@ -1,0 +1,24 @@
+# Bảo mật
+
+Báo lỗ hổng riêng cho MYGEAR, đừng mở issue công khai.
+
+## Mô hình đe dọa
+
+| Mối nguy | Biện pháp | Đã kiểm tra |
+|---|---|---|
+| Nội dung trò chuyện bị gửi ra ngoài | Không telemetry. Chỉ `NetGate` tạo được kết nối; giao diện dùng HTTP client rỗng của GPUI | `lsof`: hai tiến trình không có socket IP khi trò chuyện |
+| Engine bị chiếm qua model độc | Tiến trình riêng, sandbox macOS cấm mạng IP, cấm đọc `/Users` và `/Volumes` ngoài phần được cấp, cấm chạy chương trình khác | Test tự động |
+| Chương trình khác trên máy gọi engine | Unix socket trong thư mục 0700, khóa mới mỗi lần chạy, không nằm trong tham số dòng lệnh | Có |
+| File tải bị tráo | HTTPS, danh sách host, SHA-256 ghim trong mã; sai thì xóa | Test tự động |
+| Gói nén độc, GGUF hỏng | Từ chối đường dẫn thoát ra ngoài và liên kết lạ; đọc GGUF có giới hạn | Test tự động |
+| Chuyển hướng tới mạng nội bộ | Kiểm tra lại mỗi bước chuyển hướng, chỉ nhận IP công cộng | Test tự động |
+| Markdown của model rò dữ liệu qua ảnh hoặc liên kết | Không tải ảnh; liên kết hiện đủ địa chỉ và hỏi trước; chỉ `http`, `https`, `mailto` | Test cho bộ lọc |
+| Ứng dụng chết để lại engine giữ RAM | Lần mở sau dọn đúng tiến trình đó | Có |
+
+## Giới hạn đã biết
+
+- SQLite không mã hóa. Ai mở được tài khoản máy tính thì đọc được lịch sử; nên bật FileVault.
+- Linux: engine không mở cổng IP, nhưng hệ điều hành chưa chặn mạng. Ứng dụng hiện rõ điều này.
+- Chưa bắt gói tin khi rút mạng, mới kiểm tra bằng `lsof` và sandbox.
+- Bản macOS chỉ ký tạm, chưa công chứng.
+- Model tự thêm không có nguồn xác minh; ứng dụng ghi SHA-256 và nhắc người dùng.

@@ -1,0 +1,56 @@
+# MYGEAR Gearo for Work
+
+Ứng dụng trò chuyện AI chạy ngay trên máy tính, viết bằng Rust. Sau khi tải model một lần, ứng dụng dùng được khi không có Internet và nội dung trò chuyện không rời khỏi máy.
+
+[English](README.en.md)
+
+**Trạng thái: beta kỹ thuật, 0.1.0.** Mới thử trên macOS Apple Silicon (M1, macOS 27). Linux và Windows chưa thử, Windows chưa biên dịch được. Xem [ma trận nền tảng](docs/ma-tran.md).
+
+## Có gì trong bản này
+
+- Tải bộ chạy AI và model từ nguồn chính thức, có hỏi trước, kiểm tra SHA-256, tạm dừng và tải tiếp được.
+- Trò chuyện với model GGUF: xem chữ hiện dần, dừng, trả lời lại, sửa tin đã gửi, lưu lịch sử.
+- Khóa ngoại tuyến: từ chối mọi kết nối ra ngoài.
+- Tiếng Việt và tiếng Anh, nền tối và sáng, cỡ chữ 100–200%.
+
+Tài liệu, agent, cuộc họp và tạo ảnh nằm ở các mốc sau, xem [lộ trình](ROADMAP.md).
+
+## Chạy từ mã nguồn
+
+Cần Rust 1.95 trở lên và Command Line Tools của Xcode.
+
+```bash
+cargo run --release -p gfw-desktop
+```
+
+Đóng gói thành ứng dụng macOS (ký tạm, chưa công chứng với Apple):
+
+```bash
+scripts/bundle-macos.sh
+```
+
+Muốn thử mà không đụng dữ liệu thật, đặt `GEARO_WORK_DATA` thành một thư mục trống.
+
+## Kiểm tra
+
+```bash
+cargo test --workspace --locked
+```
+
+Nghiệm thu với engine và model thật (tải khoảng 660 MB lần đầu):
+
+```bash
+cargo run --release -p gfw-service --example qc -- /tmp/gearo-qc setup
+```
+
+```bash
+cargo run --release -p gfw-service --example qc -- /tmp/gearo-qc run
+```
+
+## Tài liệu
+
+[PRD](docs/PRD.md) · [Kiến trúc](ARCHITECTURE.md) · [Bảo mật](SECURITY.md) · [Lộ trình](ROADMAP.md) · [Ma trận](docs/ma-tran.md) · [Báo cáo QC](docs/bao-cao-qc.md) · [Hướng dẫn thử tay](docs/thu-tay.md) · [Quyết định kỹ thuật](docs/adr/)
+
+## Giấy phép
+
+Mã của MYGEAR theo giấy phép MIT. Thành phần khác xem [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
