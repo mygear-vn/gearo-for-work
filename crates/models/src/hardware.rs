@@ -3,7 +3,7 @@
 use std::path::Path;
 use sysinfo::{Disks, System};
 
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct Hardware {
     pub cpu: String,
     pub cores: usize,

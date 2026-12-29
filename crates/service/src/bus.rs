@@ -1,0 +1,520 @@
+//! Ranh giới giữa giao diện và lớp ứng dụng: giao diện gửi `Command`, nhận `Event`.
+//!
+//! - Cả hai hàng đợi đều có giới hạn. Giao diện chậm thì chữ dồn lại trong `Live` rồi đi thành một
+//!   sự kiện lớn hơn, không mất và không phình bộ nhớ.
+//! - SQLite chỉ chạy trên hai luồng ở đây, không bao giờ trên luồng giao diện.
+//! - Dừng trả lời không qua hàng đợi nên có tác dụng ngay cả khi hàng đợi đầy.
+
+use crate::{Engine, Inner, Phase, Service, Transfer, lock};
+use gfw_core::{Error, Lang, Paths, Result, Settings, ThemeChoice};
+use gfw_models::catalog;
+use gfw_models::hardware::Hardware;
+use gfw_storage::{AuditEntry, Conversation, Message, ModelRecord};
+use std::collections::HashMap;
+use std::path::PathBuf;
+use std::sync::{Arc, Condvar, Mutex, OnceLock, Weak};
+use std::thread::JoinHandle;
+use std::time::Duration;
+use tokio::sync::mpsc::{self, error::TrySendError};
+
+/// Nhịp gom chữ, nằm trong khoảng 16–33 ms.
+pub const FLUSH: Duration = Duration::from_millis(24);
+const COMMANDS: usize = 64;
+const EVENTS: usize = 32;
+/// Làm tròn RAM để số nhấp nháy không bắt giao diện vẽ lại.
+const MEMORY_STEP: u64 = 100_000_000;
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum Command {
+    /// `None` là màn hình trò chuyện mới.
+    OpenConversation(Option<String>),
+    Send {
+        conversation: Option<String>,
+        text: String,
+    },
+    EditAndResend {
+        conversation: String,
+        message: i64,
+        text: String,
+    },
+    Regenerate(String),
+    DeleteConversation(String),
+    Download(String),
+    PauseDownload(String),
+    DiscardDownload(String),
+    ImportModel(PathBuf),
+    SelectModel(String),
+    DeleteModel(String),
+    /// Tắt engine để trả lại bộ nhớ.
+    Unload,
+    Change(Setting),
+    LoadAudit,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Setting {
+    Lang(Lang),
+    Theme(ThemeChoice),
+    UiScale(u32),
+    OfflineLock(bool),
+    ContextTokens(u32),
+    Thinking(bool),
+}
+
+#[derive(Debug)]
+pub enum Event {
+    Settings(Settings),
+    Status(Box<Status>),
+    Library {
+        conversations: Vec<Conversation>,
+        models: Vec<ModelRecord>,
+    },
+    /// Toàn bộ cuộc trò chuyện đang mở. Tin đang viết đã gồm phần chữ tới lúc này.
+    Conversation {
+        id: Option<String>,
+        messages: Vec<Message>,
+    },
+    /// Phần chữ mới của tin đang viết.
+    Text {
+        message: i64,
+        append: String,
+        thinking: bool,
+        dropped: usize,
+    },
+    /// Tin không gửi được; trả lại nguyên văn để người dùng không mất chữ.
+    SendRejected {
+        text: String,
+        error: Arc<Error>,
+    },
+    Failed(Arc<Error>),
+    Audit(Vec<AuditEntry>),
+    /// Không mở được dữ liệu, ứng dụng không chạy tiếp được.
+    Fatal(Arc<Error>),
+}
+
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Status {
+    pub engine: Engine,
+    pub engine_installed: bool,
+    pub engine_memory: u64,
+    pub memory_used: u64,
+    pub memory_total: u64,
+    pub transfers: HashMap<String, Transfer>,
+    pub importing: bool,
+    pub hardware: Hardware,
+    pub free_disk: u64,
+    pub recommended: Option<String>,
+    pub models_dir: PathBuf,
+    /// Cuộc trò chuyện đang được trả lời.
+    pub generating: Option<String>,
+}
+
+#[derive(Default)]
+struct Shared {
+    /// (có gì mới, đang đóng)
+    flags: Mutex<(bool, bool)>,
+    signal: Condvar,
+    open: Mutex<Option<String>>,
+    inner: OnceLock<Weak<Inner>>,
+}
+
+impl Shared {
+    fn wake(&self) {
+        lock(&self.flags).0 = true;
+        self.signal.notify_all();
+    }
+
+    fn close(&self) {
+        lock(&self.flags).1 = true;
+        self.signal.notify_all();
+    }
+
+    fn closing(&self) -> bool {
+        lock(&self.flags).1
+    }
+
+    /// Ngủ tới khi có gì mới. `false` khi đang đóng.
+    fn wait(&self) -> bool {
+        let mut f = lock(&self.flags);
+        while !f.0 && !f.1 {
+            f = self.signal.wait(f).unwrap_or_else(|e| e.into_inner());
+        }
+        f.0 = false;
+        !f.1
+    }
+
+    /// Đợi hàng đợi có chỗ, nhưng không kẹt khi ứng dụng đang đóng.
+    fn deliver(&self, tx: &mpsc::Sender<Event>, mut event: Event) -> std::result::Result<(), ()> {
+        loop {
+            match tx.try_send(event) {
+                Ok(()) => return Ok(()),
+                Err(TrySendError::Closed(_)) => return Err(()),
+                Err(TrySendError::Full(e)) => {
+                    if self.closing() {
+                        return Err(());
+                    }
+                    event = e;
+                    std::thread::sleep(Duration::from_millis(4));
+                }
+            }
+        }
+    }
+}
+
+/// Đầu phía giao diện. Mọi hàm đều trả về ngay, trừ `shutdown`.
+pub struct Client {
+    tx: Option<mpsc::Sender<Command>>,
+    shared: Arc<Shared>,
+    worker: Option<JoinHandle<()>>,
+}
+
+impl Client {
+    /// `false` khi hàng đợi đầy hoặc dịch vụ đã dừng; lệnh khi đó không được thực hiện.
+    #[must_use]
+    pub fn send(&self, c: Command) -> bool {
+        self.tx.as_ref().is_some_and(|tx| tx.try_send(c).is_ok())
+    }
+
+    pub fn stop(&self) {
+        if let Some(inner) = self.shared.inner.get().and_then(Weak::upgrade) {
+            lock(&inner.generation).cancel();
+        }
+    }
+
+    /// Ghi nốt phần đang viết, tắt engine rồi trả về.
+    pub fn shutdown(&mut self) {
+        self.shared.close();
+        self.tx = None;
+        if let Some(w) = self.worker.take() {
+            let _ = w.join();
+        }
+    }
+}
+
+impl Drop for Client {
+    fn drop(&mut self) {
+        self.shutdown();
+    }
+}
+
+/// Chạy dịch vụ ở luồng riêng. Trả về ngay; kết quả mở dữ liệu tới qua `Event`.
+pub fn start(paths: Paths) -> (Client, mpsc::Receiver<Event>) {
+    let (tx, mut commands) = mpsc::channel(COMMANDS);
+    let (events, rx) = mpsc::channel(EVENTS);
+    let shared = Arc::new(Shared::default());
+    let s = shared.clone();
+    let worker = std::thread::spawn(move || {
+        let waker = s.clone();
+        let service = match Service::open(paths, move || waker.wake()) {
+            Ok(service) => service,
+            Err(e) => {
+                let _ = s.deliver(&events, Event::Fatal(Arc::new(e)));
+                return;
+            }
+        };
+        let _ = s.inner.set(Arc::downgrade(&service.inner));
+        s.wake();
+        let pump = {
+            let (inner, s, events) = (service.inner.clone(), s.clone(), events.clone());
+            std::thread::spawn(move || Pump::default().run(&inner, &s, &events))
+        };
+        while let Some(command) = commands.blocking_recv() {
+            // Lệnh còn xếp hàng khi đóng ứng dụng bị bỏ, để đóng ngay.
+            if s.closing() || run(&service, &s, &events, command).is_err() {
+                break;
+            }
+            s.wake();
+        }
+        s.close();
+        let _ = pump.join();
+    });
+    (Client { tx: Some(tx), shared, worker: Some(worker) }, rx)
+}
+
+fn run(service: &Service, s: &Shared, events: &mpsc::Sender<Event>, command: Command) -> std::result::Result<(), ()> {
+    let result: Result<()> = match command {
+        Command::OpenConversation(id) => {
+            *lock(&s.open) = id;
+            Ok(())
+        }
+        Command::Send { conversation, text } => match service.send(conversation.as_deref(), &text) {
+            Ok(id) => {
+                *lock(&s.open) = Some(id);
+                Ok(())
+            }
+            Err(e) => return s.deliver(events, Event::SendRejected { text, error: Arc::new(e) }),
+        },
+        Command::EditAndResend { conversation, message, text } => {
+            match service.edit_and_resend(&conversation, message, &text) {
+                Err(e) => return s.deliver(events, Event::SendRejected { text, error: Arc::new(e) }),
+                ok => ok,
+            }
+        }
+        Command::Regenerate(id) => service.regenerate(&id),
+        Command::DeleteConversation(id) => {
+            let mut open = lock(&s.open);
+            if open.as_ref() == Some(&id) {
+                *open = None;
+            }
+            drop(open);
+            service.delete_conversation(&id)
+        }
+        Command::Download(id) => {
+            service.download(&id);
+            Ok(())
+        }
+        Command::PauseDownload(id) => {
+            service.pause_download(&id);
+            Ok(())
+        }
+        Command::DiscardDownload(id) => service.discard_download(&id),
+        Command::ImportModel(path) => {
+            service.import_model(path);
+            Ok(())
+        }
+        Command::SelectModel(id) => service.select_model(&id),
+        Command::DeleteModel(id) => service.delete_model(&id),
+        Command::Unload => {
+            service.unload();
+            Ok(())
+        }
+        Command::Change(change) => service.update_settings(|c| match change {
+            Setting::Lang(v) => c.lang = v,
+            Setting::Theme(v) => c.theme = v,
+            Setting::UiScale(v) => c.ui_scale = v.clamp(100, 200),
+            Setting::OfflineLock(v) => c.offline_lock = v,
+            Setting::ContextTokens(v) => c.context_tokens = v,
+            Setting::Thinking(v) => c.thinking = v,
+        }),
+        Command::LoadAudit => match service.audit_log() {
+            Ok(log) => return s.deliver(events, Event::Audit(log)),
+            Err(e) => Err(e),
+        },
+    };
+    match result {
+        Ok(()) => Ok(()),
+        Err(e) => s.deliver(events, Event::Failed(Arc::new(e))),
+    }
+}
+
+/// So trạng thái hiện tại với những gì đã gửi, chỉ gửi phần khác.
+#[derive(Default)]
+struct Pump {
+    settings: Option<Settings>,
+    status: Option<Status>,
+    revision: Option<u64>,
+    open: Option<Option<String>>,
+    /// (tin đang viết, số byte đã gửi, đang suy luận, số tin bị lược)
+    text: Option<(i64, usize, bool, usize)>,
+}
+
+impl Pump {
+    fn run(mut self, inner: &Inner, s: &Shared, tx: &mpsc::Sender<Event>) {
+        while s.wait() {
+            if self.step(inner, s, tx).is_err() {
+                return;
+            }
+            std::thread::sleep(FLUSH);
+        }
+    }
+
+    fn step(&mut self, inner: &Inner, s: &Shared, tx: &mpsc::Sender<Event>) -> std::result::Result<(), ()> {
+        let (live, error) = {
+            let mut l = lock(&inner.live);
+            let error = l.error.take();
+            (l.clone(), error)
+        };
+        let open = lock(&s.open).clone();
+        let settings = lock(&inner.settings).clone();
+
+        let recommended =
+            gfw_models::recommend(&catalog().models, live.hardware.ram, live.free_disk, settings.context_tokens);
+        let status = Status {
+            engine_installed: inner.engine_exe().is_some(),
+            engine_memory: round(live.engine_memory),
+            memory_used: round(live.memory_used),
+            memory_total: live.memory_total,
+            free_disk: round(live.free_disk),
+            recommended: recommended.map(|m| m.id.clone()),
+            models_dir: inner.models_dir(),
+            generating: live.generation.as_ref().map(|g| g.conversation.clone()),
+            engine: live.engine,
+            transfers: live.transfers,
+            importing: live.importing,
+            hardware: live.hardware,
+        };
+        if self.settings.as_ref() != Some(&settings) {
+            self.settings = Some(settings.clone());
+            s.deliver(tx, Event::Settings(settings))?;
+        }
+        if self.status.as_ref() != Some(&status) {
+            self.status = Some(status.clone());
+            s.deliver(tx, Event::Status(Box::new(status)))?;
+        }
+
+        let changed = self.revision != Some(live.revision);
+        if changed {
+            self.revision = Some(live.revision);
+            let library = inner.storage.conversations().and_then(|c| Ok((c, inner.storage.models()?)));
+            s.deliver(
+                tx,
+                match library {
+                    Ok((conversations, models)) => Event::Library { conversations, models },
+                    Err(e) => Event::Failed(Arc::new(e)),
+                },
+            )?;
+        }
+
+        let writing = live.generation.filter(|g| Some(&g.conversation) == open.as_ref());
+        if changed || self.open.as_ref() != Some(&open) {
+            self.open = Some(open.clone());
+            self.text = None;
+            let messages = open.as_ref().map_or_else(|| Ok(vec![]), |id| inner.storage.messages(id));
+            let event = match messages {
+                Ok(mut messages) => {
+                    // Cơ sở dữ liệu chậm hơn tối đa một giây so với chữ đang viết.
+                    if let Some(g) = &writing
+                        && let Some(m) = messages.iter_mut().find(|m| m.id == g.message_id)
+                    {
+                        m.content.clone_from(&g.text);
+                        self.text = Some((g.message_id, g.text.len(), false, 0));
+                    }
+                    Event::Conversation { id: open, messages }
+                }
+                Err(e) => Event::Failed(Arc::new(e)),
+            };
+            s.deliver(tx, event)?;
+        }
+
+        if let (Some(g), Some((id, sent, thinking, dropped))) = (writing, &mut self.text)
+            && *id == g.message_id
+            && (g.text.len() > *sent || g.thinking != *thinking || g.dropped != *dropped)
+        {
+            let append = g.text[*sent..].to_string();
+            (*sent, *thinking, *dropped) = (g.text.len(), g.thinking, g.dropped);
+            s.deliver(tx, Event::Text { message: *id, append, thinking: g.thinking, dropped: g.dropped })?;
+        }
+        error.map_or(Ok(()), |e| s.deliver(tx, Event::Failed(e)))
+    }
+}
+
+fn round(n: u64) -> u64 {
+    n / MEMORY_STEP * MEMORY_STEP
+}
+
+// `Error` không so sánh được; cùng một lỗi nghĩa là cùng một `Arc`.
+impl PartialEq for Phase {
+    fn eq(&self, other: &Self) -> bool {
+        match (self, other) {
+            (Phase::Failed(a), Phase::Failed(b)) => Arc::ptr_eq(a, b),
+            (a, b) => std::mem::discriminant(a) == std::mem::discriminant(b),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::Generation;
+    use gfw_storage::{Role, Status as Saved};
+
+    fn open() -> (tempfile::TempDir, Client, mpsc::Receiver<Event>) {
+        let dir = tempfile::tempdir().unwrap();
+        let (client, rx) = start(Paths::new(dir.path()));
+        (dir, client, rx)
+    }
+
+    fn until<T>(rx: &mut mpsc::Receiver<Event>, mut f: impl FnMut(Event) -> Option<T>) -> T {
+        loop {
+            if let Some(v) = f(rx.blocking_recv().expect("dịch vụ còn chạy")) {
+                return v;
+            }
+        }
+    }
+
+    #[test]
+    fn rejected_message_comes_back_whole() {
+        let (_dir, client, mut rx) = open();
+        assert!(client.send(Command::Send { conversation: None, text: "Tiếng Việt\ncó dấu".into() }));
+        let (text, error) = until(&mut rx, |e| match e {
+            Event::SendRejected { text, error } => Some((text, error)),
+            _ => None,
+        });
+        assert_eq!(text, "Tiếng Việt\ncó dấu");
+        assert!(matches!(*error, Error::EngineMissing | Error::Unsupported(_)), "{error:?}");
+    }
+
+    #[test]
+    fn settings_round_trip() {
+        let (_dir, client, mut rx) = open();
+        assert!(client.send(Command::Change(Setting::OfflineLock(true))));
+        until(&mut rx, |e| matches!(e, Event::Settings(s) if s.offline_lock).then_some(()));
+    }
+
+    /// Giao diện đọc chậm hơn nhiều so với tốc độ viết vẫn phải nhận đủ, đúng thứ tự.
+    #[test]
+    fn slow_reader_loses_nothing() {
+        let (_dir, client, mut rx) = open();
+        until(&mut rx, |e| matches!(e, Event::Library { .. }).then_some(()));
+        let inner = client.shared.inner.get().unwrap().upgrade().unwrap();
+        let conversation = inner.storage.create_conversation("test").unwrap();
+        let id = inner.storage.add_message(&conversation, Role::Assistant, "", Saved::Streaming, None).unwrap();
+        inner.live(|l| {
+            l.revision += 1;
+            l.generation = Some(Generation {
+                conversation: conversation.clone(),
+                message_id: id,
+                text: String::new(),
+                thinking: false,
+                dropped: 0,
+            });
+        });
+        assert!(client.send(Command::OpenConversation(Some(conversation))));
+        let writer = std::thread::spawn(move || {
+            for i in 0..4000 {
+                inner.live(|l| l.generation.as_mut().unwrap().text += &format!("chữ{i} "));
+                if i % 10 == 0 {
+                    std::thread::sleep(Duration::from_millis(1));
+                }
+            }
+        });
+        let expected: String = (0..4000).map(|i| format!("chữ{i} ")).collect();
+        let (mut got, mut events) = (String::new(), 0);
+        while got.len() < expected.len() {
+            match rx.blocking_recv().unwrap() {
+                Event::Conversation { messages, .. } if !messages.is_empty() => got.clone_from(&messages[0].content),
+                Event::Text { append, .. } => {
+                    got += &append;
+                    events += 1;
+                    std::thread::sleep(Duration::from_millis(60));
+                }
+                _ => {}
+            }
+        }
+        writer.join().unwrap();
+        assert_eq!(got, expected);
+        assert!(events < 100, "chữ phải được gom, có {events} sự kiện");
+    }
+
+    /// Không ai đọc sự kiện nữa thì đóng vẫn phải xong.
+    #[test]
+    fn shutdown_does_not_wait_for_a_stuck_reader() {
+        let (_dir, mut client, rx) = open();
+        for _ in 0..60 {
+            let _ = client.send(Command::LoadAudit);
+        }
+        std::thread::sleep(Duration::from_millis(200));
+        let t = std::time::Instant::now();
+        client.shutdown();
+        assert!(t.elapsed() < Duration::from_secs(4), "{:?}", t.elapsed());
+        drop(rx);
+    }
+
+    #[test]
+    fn second_instance_is_refused() {
+        let (dir, _client, mut rx) = open();
+        until(&mut rx, |e| matches!(e, Event::Library { .. }).then_some(()));
+        let (_second, mut rx2) = start(Paths::new(dir.path()));
+        assert!(matches!(rx2.blocking_recv(), Some(Event::Fatal(e)) if matches!(*e, Error::AlreadyRunning)));
+    }
+}

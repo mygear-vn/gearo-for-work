@@ -151,6 +151,66 @@ fn run(data: &str) {
     s.update_settings(|c| c.offline_lock = false).unwrap();
 }
 
+/// Đi qua đúng hàng đợi Command/Event mà giao diện dùng.
+fn bus_run(data: &str) {
+    use gfw_service::bus::{self, Command as Cmd, Event};
+    let (mut client, mut rx) = bus::start(Paths::new(data));
+    let ask = "Viết năm câu giới thiệu về vịnh Hạ Long.";
+    assert!(client.send(Cmd::Send { conversation: None, text: ask.into() }));
+    let (mut text, mut gaps, mut last) = (String::new(), vec![], None::<Instant>);
+    let id = loop {
+        match rx.blocking_recv().expect("dịch vụ còn chạy") {
+            Event::Text { append, .. } => {
+                text += &append;
+                if let Some(t) = last.replace(Instant::now()) {
+                    gaps.push(t.elapsed());
+                }
+            }
+            Event::Conversation { id: Some(c), messages } => {
+                let a = &messages[1];
+                if a.status == Status::Done {
+                    assert!(a.content.starts_with(&text) && !text.is_empty(), "chữ stream khác chữ đã lưu");
+                    break c;
+                }
+                text.clone_from(&a.content);
+            }
+            Event::Failed(e) | Event::Fatal(e) => panic!("{e}"),
+            Event::SendRejected { error, .. } => panic!("{error}"),
+            _ => {}
+        }
+    };
+    gaps.sort();
+    println!(
+        "PASS stream qua bus khớp bản đã lưu; {} đợt chữ, khoảng cách giữa hai đợt p50 {:?}",
+        gaps.len(),
+        gaps[gaps.len() / 2]
+    );
+
+    assert!(client.send(Cmd::Send { conversation: Some(id), text: "Viết một bài thật dài về rừng.".into() }));
+    let mut chars = 0;
+    while chars < 200 {
+        if let Event::Text { append, .. } = rx.blocking_recv().unwrap() {
+            chars += append.len();
+        }
+    }
+    let t = Instant::now();
+    client.stop();
+    let stopped = loop {
+        if let Event::Conversation { messages, .. } = rx.blocking_recv().unwrap()
+            && messages[3].status == Status::Stopped
+        {
+            break messages[3].content.len();
+        }
+    };
+    println!("PASS dừng qua bus sau {} ms, giữ {stopped} byte", t.elapsed().as_millis());
+    let pid = engine_pid(data);
+    let t = Instant::now();
+    client.shutdown();
+    let alive = Command::new("kill").args(["-0", &pid.to_string()]).output().unwrap().status.success();
+    assert!(!alive);
+    println!("PASS đóng trong {} ms, engine đã tắt", t.elapsed().as_millis());
+}
+
 /// Tự kết liễu khi engine đang chạy, để lần mở sau phải dọn tiến trình mồ côi.
 fn crash(s: &Service) {
     s.send(None, "Xin chào").unwrap();
@@ -160,9 +220,11 @@ fn crash(s: &Service) {
 
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
-    let [data, mode] = &args[..] else { panic!("cần: <thư-mục-dữ-liệu> setup|run|crash|open") };
-    if mode == "run" {
-        return run(data);
+    let [data, mode] = &args[..] else { panic!("cần: <thư-mục-dữ-liệu> setup|run|bus|crash|open") };
+    match mode.as_str() {
+        "run" => return run(data),
+        "bus" => return bus_run(data),
+        _ => {}
     }
     let s = Service::open(Paths::new(data), || {}).unwrap();
     match mode.as_str() {

@@ -153,6 +153,12 @@ pub fn bytes(n: u64) -> String {
     }
 }
 
+/// RAM tính theo 1024 như hệ điều hành và nhãn máy ghi: máy 16 GB hiện đúng 16 GB.
+pub fn ram(n: u64) -> String {
+    let gib = n as f64 / f64::from(1 << 30);
+    if (gib - gib.round()).abs() < 0.05 { format!("{gib:.0} GB") } else { format!("{gib:.1} GB") }
+}
+
 #[derive(Clone, Debug)]
 pub struct Paths {
     pub data: PathBuf,
@@ -221,6 +227,8 @@ pub enum ThemeChoice {
 pub struct Settings {
     pub lang: Lang,
     pub theme: ThemeChoice,
+    /// Cỡ chữ và khoảng cách, phần trăm, từ 100 đến 200.
+    pub ui_scale: u32,
     /// Khi bật, ứng dụng từ chối mọi kết nối ra ngoài, kể cả tải model.
     pub offline_lock: bool,
     pub context_tokens: u32,
@@ -235,6 +243,7 @@ impl Default for Settings {
         Self {
             lang: Lang::Vi,
             theme: ThemeChoice::Dark,
+            ui_scale: 100,
             offline_lock: false,
             context_tokens: 8192,
             thinking: false,

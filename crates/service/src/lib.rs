@@ -1,9 +1,10 @@
 //! Lớp ứng dụng: nối giao diện với lưu trữ, model và engine.
-//! Giao diện gọi các hàm ở đây (không chặn) và vẽ lại từ `Live`.
+//! Giao diện chỉ đi qua `bus`; `Service` là lõi chạy phía sau.
 
 #[cfg(not(unix))]
 compile_error!("Milestone 1 chỉ hỗ trợ macOS và Linux; Windows cần kênh loopback có xác thực, xem docs/adr/0002.");
 
+pub mod bus;
 mod generate;
 
 pub use gfw_core as core;
@@ -26,7 +27,7 @@ use sysinfo::{Pid, ProcessRefreshKind, ProcessesToUpdate, System, UpdateKind};
 use tokio::runtime::Runtime;
 use tokio_util::sync::CancellationToken;
 
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub enum Engine {
     #[default]
     Stopped,
@@ -47,7 +48,7 @@ pub enum Phase {
     Failed(Arc<Error>),
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct Transfer {
     pub phase: Phase,
     pub done: u64,
@@ -65,7 +66,7 @@ pub struct Generation {
     pub dropped: usize,
 }
 
-/// Trạng thái thay đổi liên tục, giao diện chụp lại mỗi khung hình.
+/// Trạng thái thay đổi liên tục; `bus` gửi phần khác biệt cho giao diện.
 #[derive(Clone, Default)]
 pub struct Live {
     pub engine: Engine,
