@@ -1,6 +1,7 @@
 [workspace]
 resolver = "3"
 members = ["crates/*"]
+exclude = ["spikes", "vendor"]
 
 [workspace.package]
 version = "0.1.0"
@@ -15,6 +16,7 @@ gfw-security = { path = "crates/security" }
 gfw-storage = { path = "crates/storage" }
 gfw-models = { path = "crates/models" }
 gfw-inference = { path = "crates/inference" }
+gfw-service = { path = "crates/service" }
 
 flate2 = "1"
 futures-util = "0.3"
@@ -31,6 +33,14 @@ tokio = { version = "1.55", features = ["rt-multi-thread", "macros", "process", 
 tokio-util = "0.7"
 url = "2"
 uuid = { version = "1", features = ["v4"] }
+
+# Khóa đúng phiên bản: GPUI chưa 1.0, mỗi lần nâng phải chạy lại bộ thử giao diện.
+gpui-kit = "=1.2.0"
+gpui_platform = "=0.3.0"
+
+# Sửa lỗi mất chữ cuối khi gõ Telex qua IBus trên X11, xem docs/adr/0003.
+[patch.crates-io]
+zed-xim-ctext = { path = "vendor/zed-xim-ctext" }
 
 [workspace.lints.rust]
 unsafe_code = "forbid"

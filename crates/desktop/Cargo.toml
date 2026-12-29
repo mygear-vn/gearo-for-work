@@ -1,0 +1,33 @@
+[package]
+name = "gfw-desktop"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "gearo-for-work"
+path = "src/main.rs"
+
+[features]
+default = ["runtime-shaders"]
+# Biên dịch shader Metal lúc chạy. Tắt khi máy build có Xcode đầy đủ để mở app lần đầu nhanh hơn.
+runtime-shaders = ["gpui_platform/runtime_shaders"]
+# In số đo khung hình khi thoát. Không bật trong bản phát hành.
+perf = ["gpui-kit/profiler"]
+
+[lints]
+workspace = true
+
+[dependencies]
+gfw-core.workspace = true
+gfw-service.workspace = true
+gpui-kit.workspace = true
+gpui_platform.workspace = true
+chrono = { version = "0.4", default-features = false, features = ["clock"] }
+
+[dev-dependencies]
+gpui-kit = { workspace = true, features = ["test-support"] }
+tempfile.workspace = true
+gfw-storage.workspace = true

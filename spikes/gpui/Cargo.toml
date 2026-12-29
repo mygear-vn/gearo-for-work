@@ -30,4 +30,4 @@ codegen-units = 8
 strip = "symbols"
 
 [patch.crates-io]
-zed-xim-ctext = { path = "patches/zed-xim-ctext" }
+zed-xim-ctext = { path = "../../vendor/zed-xim-ctext" }
