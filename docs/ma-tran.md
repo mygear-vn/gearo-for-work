@@ -12,6 +12,7 @@ Cập nhật 29/12/2026. PASS nghĩa là đã chạy thật và quan sát đư�
 | Tăng tốc MTP, và bỏ qua khi file hỏng | PASS với Gemma 4 E4B | CHƯA KIỂM THỬ | CHƯA KIỂM THỬ | CHƯA KIỂM THỬ |
 | Không gian làm việc tách trò chuyện và tài liệu | PASS | Lõi có, giao diện chưa | Lõi có, giao diện chưa | Chưa có giao diện |
 | Hỏi đáp có trích dẫn trên PDF, DOCX, XLSX, PPTX | PASS với tài liệu mẫu | Lõi có, giao diện chưa | Lõi có, giao diện chưa | Chưa có giao diện |
+| Bản quét và ảnh: nhận dạng tiếng Việt, tiến độ, dừng, thử lại | PASS với bản quét giả lập; bản quét thật CHƯA KIỂM THỬ | Chưa làm | Chưa làm | Chưa làm |
 | Kéo thả file, hộp chọn file, tạo và xóa không gian bằng chuột | CHƯA KIỂM THỬ | | | |
 | Hệ điều hành chặn mạng của engine | PASS | Chưa làm | Chưa làm | Chưa làm |
 | Nền tối và sáng | PASS | CHƯA KIỂM THỬ | CHƯA KIỂM THỬ | Chưa có giao diện |

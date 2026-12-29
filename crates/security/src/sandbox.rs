@@ -19,6 +19,8 @@ pub struct Spec<'a> {
     /// Các file dữ liệu tiến trình con được đọc.
     pub files: &'a [&'a Path],
     pub run_dir: &'a Path,
+    /// Thư mục đệm riêng, được đọc và ghi, giữ lại giữa các lần chạy.
+    pub cache: Option<&'a Path>,
     /// `None` khi engine nghe trên một cổng loopback thay cho Unix socket.
     pub socket: Option<&'a Path>,
 }
@@ -76,6 +78,10 @@ pub fn command(spec: &Spec) -> (Command, Isolation) {
             define(&format!("FILE{i}"), path);
             rules += &format!("(allow file-read-data (literal (param \"FILE{i}\")))\n");
         }
+        if let Some(cache) = spec.cache {
+            define("CACHE", cache);
+            rules += "(allow file-read-data file-write* (subpath (param \"CACHE\")))\n";
+        }
         cmd.arg("-p").arg(rules).arg(spec.exe);
         (cmd, Isolation::Enforced)
     }
@@ -92,8 +98,14 @@ mod tests {
 
     async fn run(exe: &str, args: &[&str], run_dir: &Path) -> std::process::Output {
         let socket = run_dir.join("e.sock");
-        let spec =
-            Spec { exe: Path::new(exe), engine_dir: Path::new("/usr/lib"), files: &[], run_dir, socket: Some(&socket) };
+        let spec = Spec {
+            exe: Path::new(exe),
+            engine_dir: Path::new("/usr/lib"),
+            files: &[],
+            run_dir,
+            cache: None,
+            socket: Some(&socket),
+        };
         command(&spec).0.args(args).output().await.unwrap()
     }
 

@@ -58,6 +58,8 @@ pub enum Command {
     ExportAudit(PathBuf),
     /// File hoặc thư mục, thêm vào không gian đang mở.
     AddDocuments(Vec<PathBuf>),
+    /// Bỏ các file chưa đọc xong. File đã đọc vẫn còn.
+    StopReading,
     DeleteDocument(String),
     CreateWorkspace(String),
     RenameWorkspace {
@@ -94,7 +96,8 @@ impl Command {
             | Self::Unload
             | Self::LoadAudit
             | Self::ExportAudit(_)
-            | Self::AddDocuments(_) => false,
+            | Self::AddDocuments(_)
+            | Self::StopReading => false,
         }
     }
 }
@@ -159,6 +162,8 @@ pub struct Status {
     pub importing: bool,
     /// Số tài liệu đang chờ đọc.
     pub reading: usize,
+    /// (đã xong, tổng số) trang của bản quét đang nhận dạng.
+    pub reading_page: Option<(usize, usize)>,
     pub hardware: Hardware,
     pub free_disk: u64,
     pub recommended: Option<String>,
@@ -358,6 +363,10 @@ fn run(service: &Service, s: &Shared, events: &mpsc::Sender<Event>, command: Com
             service.add_documents(paths);
             Ok(())
         }
+        Command::StopReading => {
+            service.stop_reading();
+            Ok(())
+        }
         Command::DeleteDocument(id) => service.delete_document(&id),
         Command::RenameWorkspace { id, name } => service.rename_workspace(&id, &name),
         // Cuộc trò chuyện đang mở thuộc không gian cũ.
@@ -434,6 +443,7 @@ impl Pump {
             transfers: live.transfers,
             importing: live.importing,
             reading: live.reading,
+            reading_page: live.reading_page,
             hardware: live.hardware,
         };
         if self.settings.as_ref() != Some(&settings) {

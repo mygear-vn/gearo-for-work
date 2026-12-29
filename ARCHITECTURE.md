@@ -19,6 +19,7 @@ Trên macOS và Windows, lõi là chương trình `gearo-core` nằm trong gói 
 | `security` | `NetGate` (cửa mạng duy nhất) và sandbox cho engine |
 | `storage` | SQLite: không gian làm việc, hội thoại, tài liệu và chỉ mục tìm kiếm, model, cài đặt, nhật ký |
 | `documents` | Đọc chữ từ PDF, Office, văn bản và cắt đoạn; chỉ chạy trong tiến trình con |
+| `apps/macos/Sources/GearoOCR` | Chương trình Swift nhận dạng chữ trong bản quét và ảnh, xem [ADR 0008](docs/adr/0008-nhan-dang-chu.md) |
 | `models` | Danh mục ghim SHA-256, tải tiếp, giải nén an toàn, đọc GGUF, nhận diện phần cứng, chọn engine và model theo máy |
 | `inference` | Chạy `llama-server`, đọc luồng trả lời |
 | `service` | Ghép các phần trên; `bus` là mặt duy nhất giao diện nhìn thấy |

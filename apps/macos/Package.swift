@@ -8,6 +8,8 @@ let package = Package(
         // Giao thức, trạng thái, Markdown: không có giao diện nên thử được bằng test thường.
         .target(name: "GearoKit"),
         .executableTarget(name: "GearoForWork", dependencies: ["GearoKit"]),
+        // Nhận dạng chữ trong bản quét, chạy riêng trong sandbox.
+        .executableTarget(name: "gearo-ocr", path: "Sources/GearoOCR"),
         .testTarget(name: "GearoKitTests", dependencies: ["GearoKit", "GearoForWork"]),
     ]
 )

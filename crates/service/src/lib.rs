@@ -5,6 +5,7 @@ pub mod bus;
 pub mod documents;
 mod generate;
 pub mod guard;
+mod scan;
 pub mod text;
 
 pub use gfw_core as core;
@@ -81,6 +82,8 @@ pub struct Live {
     pub importing: bool,
     /// Số tài liệu đang chờ đọc.
     pub reading: usize,
+    /// (đã xong, tổng số) trang của bản quét đang nhận dạng.
+    pub reading_page: Option<(usize, usize)>,
     pub error: Option<Arc<Error>>,
     pub hardware: Hardware,
     pub free_disk: u64,
@@ -98,6 +101,9 @@ struct Inner {
     guard: Mutex<Option<guard::Guard>>,
     transfers: Mutex<HashMap<String, CancellationToken>>,
     generation: Mutex<CancellationToken>,
+    /// Dừng việc đọc tài liệu đang chạy.
+    reading: Mutex<CancellationToken>,
+    scanning: tokio::sync::Mutex<()>,
     wake: Box<dyn Fn() + Send + Sync>,
     _instance: std::fs::File,
 }
@@ -300,6 +306,8 @@ impl Service {
             guard: Mutex::default(),
             transfers: Mutex::default(),
             generation: Mutex::default(),
+            reading: Mutex::default(),
+            scanning: tokio::sync::Mutex::default(),
             wake: Box::new(wake),
             _instance: instance,
             paths,

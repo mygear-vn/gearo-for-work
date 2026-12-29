@@ -78,6 +78,8 @@ public struct Status: Decodable, Sendable, Equatable {
     public let engineInstalled, importing: Bool
     /// Số tài liệu đang chờ đọc.
     public let reading: Int
+    /// [đã xong, tổng số] trang của bản quét đang nhận dạng.
+    public let readingPage: [Int]?
     public let engines: [EngineOption]
     public let models: [CatalogModel]
     public let generating: String?
@@ -165,7 +167,7 @@ public enum Command: Sendable, Equatable {
     case importModel(String), selectModel(String), deleteModel(String)
     case selectEngine(String), deleteEngine(String)
     case unload, loadAudit, stop
-    case exportAudit(String), addDocuments([String]), deleteDocument(String)
+    case exportAudit(String), addDocuments([String]), deleteDocument(String), stopReading
     case createWorkspace(String), renameWorkspace(id: String, name: String), selectWorkspace(String), deleteWorkspace(String)
     case change(Change)
 
@@ -194,6 +196,7 @@ public enum Command: Sendable, Equatable {
             case .unload: ("unload", nil)
             case .loadAudit: ("loadAudit", nil)
             case .stop: ("stop", nil)
+            case .stopReading: ("stopReading", nil)
             case .exportAudit(let path): ("exportAudit", path)
             case .addDocuments(let paths): ("addDocuments", paths)
             case .deleteDocument(let id): ("deleteDocument", id)

@@ -9,6 +9,8 @@ use std::path::Path;
 
 /// Các đuôi file đọc được.
 pub const EXTENSIONS: [&str; 9] = ["pdf", "docx", "xlsx", "xls", "ods", "pptx", "txt", "md", "csv"];
+/// Ảnh chụp và bản quét. Chỉ macOS có bộ nhận dạng chữ, xem `gfw_service::scan`.
+pub const IMAGES: [&str; 8] = ["png", "jpg", "jpeg", "heic", "heif", "tif", "tiff", "webp"];
 pub const MAX_FILE: u64 = 100_000_000;
 /// Chữ lấy ra từ một file; quá mức này thường là file cố tình nén để làm treo máy.
 pub const MAX_TEXT: usize = 20_000_000;
@@ -18,6 +20,10 @@ pub const MAX_TEXT: usize = 20_000_000;
 #[serde(rename_all = "camelCase")]
 pub enum Place {
     Page(u32),
+    /// Trang được nhận dạng từ hình, nên chữ có thể sai.
+    Scan(u32),
+    /// Ảnh một trang.
+    Image,
     Slide(u32),
     /// Tên trang tính và dòng đầu của đoạn.
     Sheet(String, u32),
@@ -33,7 +39,44 @@ pub struct Section {
 }
 
 pub fn supported(path: &Path) -> bool {
-    extension(path).is_some_and(|e| EXTENSIONS.contains(&e.as_str()))
+    is_image(path) || extension(path).is_some_and(|e| EXTENSIONS.contains(&e.as_str()))
+}
+
+pub fn is_image(path: &Path) -> bool {
+    cfg!(target_os = "macos") && extension(path).is_some_and(|e| IMAGES.contains(&e.as_str()))
+}
+
+pub fn is_pdf(path: &Path) -> bool {
+    extension(path).as_deref() == Some("pdf")
+}
+
+/// Trang ít hơn mức này thường là bản quét chỉ có số trang hoặc dấu của máy quét ở lớp chữ.
+const THIN: usize = 40;
+
+/// Số trang PDF gần như không có lớp chữ.
+pub fn thin_pages(sections: &[Section]) -> Vec<u32> {
+    let thin = |s: &Section| match s.place {
+        Place::Page(n) if letters(&s.text) < THIN => Some(n),
+        _ => None,
+    };
+    sections.iter().filter_map(thin).collect()
+}
+
+/// Thay các trang ít chữ bằng chữ nhận dạng được, nếu nhận dạng ra nhiều hơn.
+pub fn with_scans(mut sections: Vec<Section>, scans: Vec<(u32, String)>) -> Vec<Section> {
+    for (page, text) in scans {
+        let scan = Section { place: Place::Scan(page), text };
+        match sections.iter_mut().find(|s| s.place == Place::Page(page)) {
+            Some(s) if letters(&scan.text) > letters(&s.text) => *s = scan,
+            Some(_) => {}
+            None => sections.push(scan),
+        }
+    }
+    sections
+}
+
+fn letters(text: &str) -> usize {
+    text.chars().filter(|c| c.is_alphanumeric()).count()
 }
 
 fn extension(path: &Path) -> Option<String> {
@@ -202,6 +245,18 @@ mod tests {
         std::fs::write(&p, " \n ").unwrap();
         assert!(matches!(read(&p), Err(Error::DocumentHasNoText)));
         assert!(read(&dir.path().join("a.exe")).is_err());
+    }
+
+    #[test]
+    fn scans_replace_only_pages_without_text() {
+        let page = |n, t: &str| Section { place: Place::Page(n), text: t.into() };
+        let long = "Trang này có lớp chữ thật, dài hơn mức tối thiểu để không cần nhận dạng.";
+        let pages = vec![page(1, long), page(2, "Trang 2"), page(3, "Hết tài liệu.")];
+        assert_eq!(thin_pages(&pages), [2, 3]);
+        let out = with_scans(pages, vec![(2, "Điều 4. Bảo hành 36 tháng.".into()), (3, "Hết".into())]);
+        assert_eq!(out[1], Section { place: Place::Scan(2), text: "Điều 4. Bảo hành 36 tháng.".into() });
+        assert_eq!(out[2].place, Place::Page(3), "lớp chữ có sẵn tốt hơn thì giữ");
+        assert_eq!(with_scans(vec![], vec![(1, "a".into())])[0].place, Place::Scan(1));
     }
 
     #[test]

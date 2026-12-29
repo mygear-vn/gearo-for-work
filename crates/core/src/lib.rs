@@ -63,6 +63,13 @@ pub enum Error {
     DocumentHasNoText,
     #[error("document encoding is unknown")]
     DocumentEncoding,
+    #[error("text recognition is not available")]
+    ScanUnavailable,
+    #[error("text recognition failed")]
+    ScanFailed,
+    /// Tài liệu đã được thêm nhưng còn thiếu chừng này trang quét.
+    #[error("{0} scanned pages could not be read")]
+    ScanIncomplete(usize),
     /// Nhiều file trong cùng một lần thêm: tên và lý do.
     #[error("{} documents could not be read", .0.len())]
     Documents(Vec<(String, Error)>),
@@ -143,8 +150,8 @@ impl Error {
             ),
             Error::DocumentUnsupported => lang
                 .pick(
-                    "Chưa đọc được loại file này. Dùng PDF, Word (.docx), Excel, PowerPoint (.pptx), TXT, Markdown hoặc CSV.",
-                    "This file type cannot be read. Use PDF, Word (.docx), Excel, PowerPoint (.pptx), TXT, Markdown or CSV.",
+                    "Chưa đọc được loại file này. Dùng PDF, Word (.docx), Excel, PowerPoint (.pptx), TXT, Markdown, CSV; trên macOS dùng được cả ảnh.",
+                    "This file type cannot be read. Use PDF, Word (.docx), Excel, PowerPoint (.pptx), TXT, Markdown or CSV; images work on macOS.",
                 )
                 .into(),
             Error::DocumentTooLarge => lang
@@ -153,12 +160,31 @@ impl Error {
                     "The document is too large. Split it into files under 100 MB.",
                 )
                 .into(),
+            Error::DocumentHasNoText if cfg!(target_os = "macos") => {
+                lang.pick("Không tìm thấy chữ nào trong tài liệu.", "No text was found in the document.").into()
+            }
             Error::DocumentHasNoText => lang
                 .pick(
                     "Tài liệu không có chữ để đọc. Bản quét hoặc ảnh chụp cần được nhận dạng chữ (OCR) trước.",
                     "The document has no readable text. Scans and photos need text recognition (OCR) first.",
                 )
                 .into(),
+            Error::ScanUnavailable => lang
+                .pick(
+                    "Tài liệu là bản quét, và máy này chưa có bộ nhận dạng chữ tiếng Việt.",
+                    "This document is a scan, and Vietnamese text recognition is not available on this computer.",
+                )
+                .into(),
+            Error::ScanFailed => lang
+                .pick(
+                    "Bộ nhận dạng chữ của macOS không chạy được. Việc này hay xảy ra khi ổ đĩa gần đầy: hãy giải phóng bớt dung lượng rồi thêm lại file.",
+                    "The macOS text recogniser did not run. This often happens when the disk is nearly full: free some space, then add the file again.",
+                )
+                .into(),
+            Error::ScanIncomplete(n) => lang.pick(
+                format!("Đã thêm, nhưng còn {n} trang quét chưa đọc được. Mở mục Tài liệu và chọn Đọc lại file để thử lại."),
+                format!("Added, but {n} scanned pages could not be read. Choose Read the file again in Documents to retry."),
+            ),
             Error::DocumentEncoding => lang
                 .pick(
                     "File không dùng bảng mã UTF-8. Mở file và lưu lại với mã UTF-8 rồi thêm lại.",
@@ -240,6 +266,10 @@ impl Paths {
         }))
     }
 
+    /// Bộ đệm của bộ nhận dạng chữ; xóa được, macOS sẽ tạo lại.
+    pub fn scan_cache(&self) -> PathBuf {
+        self.data.join("cache/scan")
+    }
     pub fn db(&self) -> PathBuf {
         self.data.join("gearo.sqlite")
     }

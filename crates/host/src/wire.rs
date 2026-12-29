@@ -173,7 +173,8 @@ fn status(s: &Status, settings: &Settings) -> Value {
         "engineText": engine_text(&s.engine, s.engine_memory, lang),
         "engineInstalled": s.engine_installed,
         "engines": engines, "models": models,
-        "importing": s.importing, "reading": s.reading, "generating": s.generating, "modelsDir": s.models_dir,
+        "importing": s.importing, "reading": s.reading, "readingPage": s.reading_page.map(|(done, total)| json!([done, total])),
+         "generating": s.generating, "modelsDir": s.models_dir,
     })
 }
 

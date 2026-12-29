@@ -102,3 +102,11 @@ Chưa đo lại khung hình khi chat và khi cuộn danh sách tài liệu dài.
 Hỏi đáp thật với Gemma 4 E4B trên 4 tài liệu mẫu: 4 trong 5 câu đúng, dẫn đúng nguồn, gồm một câu không có trong tài liệu và app nói đúng là không tìm thấy. Câu sai: "ngan sach marketing nam 2027" gõ không dấu. App tìm đúng trang chiếu và nêu đúng số tiền, nhưng model kết luận là không tìm thấy vì trang đó không ghi năm. Bộ câu hỏi quá nhỏ để coi là đánh giá chất lượng.
 
 Đã sửa: lệnh đổi cài đặt hoặc xóa gửi ngay trước khi thoát từng bị bỏ. Có test tự động, đã xác nhận test thất bại với mã cũ.
+
+## Bản quét và ảnh (29/12/2026)
+
+- Qua lõi đóng gói và sandbox: PDF có cả trang chữ và trang quét, trang quét lệch 0,8°, trang quét ngược, ảnh JPEG lệch 1,5°, ảnh trống, 30 trang quét. Dừng giữa chừng có hiệu lực sau 0,03 giây.
+- Hỏi đáp thật với Gemma 4 E4B: 5 trong 5 câu đúng và dẫn đúng trang, gồm một câu gõ không dấu.
+- Đường lỗi, thử bằng bộ nhận dạng giả: hỏng liên tục, hỏng giữa chừng rồi đọc tiếp, thiếu bộ nhận dạng.
+- Dòng tiến độ và nút Dừng chỉ được dựng hình riêng để xem, chưa bấm trong app.
+- Số đo và giới hạn: [ADR 0008](adr/0008-nhan-dang-chu.md).

@@ -3,9 +3,9 @@ import GearoKit
 import SwiftUI
 import UniformTypeIdentifiers
 
-/// Các loại file lõi đọc được, xem `gfw_documents::EXTENSIONS`.
+/// Các loại file lõi đọc được, xem `gfw_documents::EXTENSIONS` và `IMAGES`.
 private let readable: [UTType] =
-    [.folder] + ["pdf", "docx", "xlsx", "xls", "ods", "pptx", "txt", "md", "csv"].compactMap { UTType(filenameExtension: $0) }
+    [.folder] + ["pdf", "docx", "xlsx", "xls", "ods", "pptx", "txt", "md", "csv", "png", "jpg", "heic", "tiff", "webp"].compactMap { UTType(filenameExtension: $0) }
 
 struct DocumentsPage: View {
     @Environment(Store.self) private var store
@@ -50,13 +50,20 @@ struct DocumentsPage: View {
 
     private var reading: Int { store.status?.reading ?? 0 }
 
+    /// Tiến độ của bản quét. Trang đầu trên một máy mới chậm vì macOS phải chuẩn bị bộ nhận dạng.
+    private var scan: String? {
+        guard let p = store.status?.readingPage, p.count == 2 else { return nil }
+        if p[0] == 0 { return store.t("Đang chuẩn bị nhận dạng chữ. Lần đầu có thể mất một đến hai phút.", "Preparing text recognition. The first time can take a minute or two.") }
+        return store.t("Đang nhận dạng chữ: xong \(p[0]) trong \(p[1]) trang", "Recognising text: \(p[0]) of \(p[1]) pages done")
+    }
+
     private var empty: some View {
         ContentUnavailableView {
             Label(store.t("Hỏi đáp trên tài liệu của bạn", "Ask questions about your documents"), systemImage: "doc.text.magnifyingglass")
         } description: {
             Text(store.t(
-                "Kéo file hoặc thư mục vào đây. Gearo đọc PDF, Word, Excel, PowerPoint, TXT, Markdown và CSV ngay trên máy, rồi trả lời kèm số trang để bạn đối chiếu.",
-                "Drop files or folders here. Gearo reads PDF, Word, Excel, PowerPoint, TXT, Markdown and CSV on this Mac and answers with page numbers you can check."))
+                "Kéo file hoặc thư mục vào đây. Gearo đọc PDF, bản quét, ảnh chụp, Word, Excel, PowerPoint và file văn bản ngay trên máy, rồi trả lời kèm số trang để bạn đối chiếu.",
+                "Drop files or folders here. Gearo reads PDFs, scans, photos, Word, Excel, PowerPoint and text files on this Mac and answers with page numbers you can check."))
         } actions: {
             Button(store.t("Chọn file hoặc thư mục…", "Choose files or folders…"), action: choose)
                 .buttonStyle(.borderedProminent).tint(.brand).controlSize(.large)
@@ -68,15 +75,21 @@ struct DocumentsPage: View {
             if reading > 0 {
                 HStack(spacing: 10) {
                     ProgressView().controlSize(.small).accessibilityHidden(true)
-                    Text(store.t("Đang đọc, còn \(reading) file", "Reading, \(reading) files left")).monospacedDigit().contentTransition(.numericText())
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(store.t("Đang đọc, còn \(reading) file", "Reading, \(reading) files left")).monospacedDigit().contentTransition(.numericText())
+                        if let scan { Text(scan).font(.callout).foregroundStyle(.secondary).monospacedDigit() }
+                    }
+                    Spacer()
+                    Button(store.t("Dừng", "Stop")) { store.send(.stopReading) }
+                        .help(store.t("Bỏ các file chưa đọc xong. File đã đọc vẫn còn.", "Skip the files that are not finished. Files already read stay."))
                 }
                 .animation(Motion.control, value: reading)
             }
             Section {
                 ForEach(store.documents) { row($0) }
             } footer: {
-                Text(store.t("Chữ trong tài liệu được lưu trên máy này để tìm kiếm. Sửa file gốc thì thêm lại để cập nhật. Bản quét chưa có lớp chữ thì chưa đọc được.",
-                    "The text of your documents is stored on this Mac for searching. Add a file again after changing it. Scans without a text layer cannot be read yet."))
+                Text(store.t("Chữ trong tài liệu được lưu trên máy này để tìm kiếm. Sửa file gốc thì thêm lại để cập nhật. Chữ nhận dạng từ bản quét và ảnh có thể sai dấu, nên hãy đối chiếu với bản gốc.",
+                    "The text of your documents is stored on this Mac for searching. Add a file again after changing it. Text recognised from scans and photos can contain mistakes, so check it against the original."))
             }
         }
         .formStyle(.grouped)

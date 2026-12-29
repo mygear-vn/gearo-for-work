@@ -46,6 +46,8 @@ cargo run --release -p gfw-desktop
 - Đổi cỡ chữ 125, 150, 200%: chữ trò chuyện và ô nhập to lên, không bị cắt.
 
 - Mục Tài liệu: kéo một file PDF và một thư mục vào, đợi đọc xong, hỏi một câu có trong file. Bấm nguồn dưới câu trả lời, so với trang trong file gốc.
+- Thêm một hợp đồng quét bằng máy scan và một ảnh chụp bằng điện thoại. Lần đầu đợi một đến hai phút. So số tiền, ngày tháng, mã số trong đoạn trích với bản gốc; ghi lại chỗ sai.
+- Thêm một bản quét dài, bấm Dừng giữa chừng: file đó không được xuất hiện trong danh sách.
 - Ở nút không gian làm việc: tạo, đổi tên, chuyển qua lại, xóa. Trò chuyện và tài liệu của không gian này không được hiện ở không gian kia.
 
 ## Trình đọc màn hình

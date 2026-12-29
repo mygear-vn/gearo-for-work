@@ -8,7 +8,7 @@ Báo lỗ hổng riêng cho MYGEAR, đừng mở issue công khai.
 |---|---|---|
 | Nội dung trò chuyện bị gửi ra ngoài | Không telemetry. Chỉ `NetGate` tạo được kết nối; giao diện dùng HTTP client rỗng của GPUI | `lsof`: hai tiến trình không có socket IP khi trò chuyện |
 | Engine bị chiếm qua model độc | Tiến trình riêng, sandbox macOS cấm mạng IP, cấm đọc `/Users` và `/Volumes` ngoài phần được cấp, cấm chạy chương trình khác | Test tự động |
-| Tài liệu độc làm hỏng bộ đọc | Đọc trong tiến trình con, giới hạn thời gian và dung lượng; trên macOS sandbox chỉ cho đọc đúng file đó | Test tự động với file hỏng; sandbox dùng chung test với engine |
+| Tài liệu độc làm hỏng bộ đọc | Đọc trong tiến trình con, giới hạn thời gian và dung lượng; trên macOS sandbox chỉ cho đọc đúng file đó. Bộ nhận dạng chữ chạy riêng, thêm quyền ghi vào bộ đệm của nó | Test tự động với file hỏng; sandbox dùng chung test với engine |
 | Chương trình khác trên máy gọi engine | Unix socket trong thư mục 0700, khóa mới mỗi lần chạy, không nằm trong tham số dòng lệnh | Có |
 | File tải bị tráo | HTTPS, danh sách host, SHA-256 ghim trong mã; sai thì xóa | Test tự động |
 | Gói nén độc, GGUF hỏng | Từ chối đường dẫn thoát ra ngoài và liên kết lạ; đọc GGUF có giới hạn | Test tự động |

@@ -2443,6 +2443,7 @@ version = "0.1.0"
 dependencies = [
  "gfw-core",
  "gfw-service",
+ "rusqlite",
  "serde",
  "serde_json",
  "tempfile",

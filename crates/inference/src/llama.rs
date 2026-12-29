@@ -69,8 +69,14 @@ pub async fn probe(exe: &Path) -> Result<Vec<(String, u64)>> {
     let exe = resolve(exe).map_err(|_| Error::EngineMissing)?;
     let dir = RunDir::new()?;
     let engine_dir = exe.parent().unwrap_or(&exe);
-    let (mut cmd, _) =
-        sandbox::command(&Spec { exe: &exe, engine_dir, files: &[], run_dir: &dir.0, socket: Some(&dir.0) });
+    let (mut cmd, _) = sandbox::command(&Spec {
+        exe: &exe,
+        engine_dir,
+        files: &[],
+        run_dir: &dir.0,
+        cache: None,
+        socket: Some(&dir.0),
+    });
     clean_env(&mut cmd, engine_dir, &dir.0);
     cmd.arg("--list-devices").stdin(Stdio::null()).kill_on_drop(true);
     let out = tokio::time::timeout(PROBE_TIMEOUT, cmd.output())
@@ -151,6 +157,7 @@ impl LlamaServer {
             engine_dir: exe.parent().unwrap_or(&exe),
             files: &files,
             run_dir: &run_dir,
+            cache: None,
             socket: (!tcp).then_some(socket.as_path()),
         });
         cmd.arg("--model").arg(&model);

@@ -15,3 +15,6 @@ log=$(mktemp); trap 'rm -f "$log"' EXIT
 swift test --package-path apps/macos --scratch-path target/swift ${flags[@]+"${flags[@]}"} 2>&1 | tee "$log"
 # Tiến trình test thoát giữa chừng vẫn trả mã 0, nên phải thấy dòng tổng kết.
 grep -q "Test run with .* passed" "$log" || { echo "Test chưa chạy hết" >&2; exit 1; }
+# Bản quét, qua lõi và sandbox thật.
+swift build --package-path apps/macos --scratch-path target/swift --product gearo-ocr
+GEARO_OCR="$PWD/target/swift/debug/gearo-ocr" cargo test --locked -q -p gfw-host --test scans -- --ignored
