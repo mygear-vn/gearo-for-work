@@ -177,7 +177,7 @@ func talksToTheRealCore() async throws {
     s.connect { sent.append($0) }
     s.apply(try event(#"{"type":"settings","lang":"vi","theme":"dark","uiScale":100,"offlineLock":false,"contextTokens":8192,"thinking":false,"activeModel":null,"workspace":"w2","useDocuments":true,"status":null}"#))
     #expect(!s.asksDocuments, "chưa có tài liệu thì không tìm")
-    s.apply(try event(#"{"type":"library","workspaces":[{"id":"default","name":"Cá nhân"},{"id":"w2","name":"Pháp chế"}],"documents":[{"id":"d","name":"a.pdf","path":"/a.pdf","size":"1 KB","chunks":2}],"conversations":[{"id":"1","title":"Hợp đồng thuê"},{"id":"2","title":"Lịch họp"}],"models":[]}"#))
+    s.apply(try event(#"{"type":"library","workspaces":[{"id":"default","name":"Cá nhân"},{"id":"w2","name":"Pháp chế"}],"documents":[{"id":"d","name":"a.pdf","path":"/a.pdf","size":"1 KB","chunks":2,"recording":false}],"conversations":[{"id":"1","title":"Hợp đồng thuê"},{"id":"2","title":"Lịch họp"}],"models":[]}"#))
     #expect(s.asksDocuments && s.workspace?.name == "Pháp chế")
     s.filter = "hop dong"
     #expect(s.filtered.map(\.id) == ["1"])
@@ -188,6 +188,8 @@ func talksToTheRealCore() async throws {
     #expect(sent == [.selectWorkspace("default")] && s.filter.isEmpty)
     s.apply(try event(#"{"type":"conversation","id":"1","messages":[{"id":1,"role":"assistant","content":"x [1]","state":"done","model":null,"tokens":null,"tokensPerSec":null,"sources":[{"number":1,"name":"a.pdf","path":"/a.pdf","place":"trang 2","text":"đoạn","cited":true}]}]}"#))
     #expect(s.messages.first?.sources?.first?.place == "trang 2")
+    s.apply(try event(#"{"type":"document","id":"d","name":"họp.m4a","parts":[{"place":"ghi âm, 0:26","text":"lùi nghiệm thu"}]}"#))
+    #expect(s.viewing?.parts.first?.place == "ghi âm, 0:26")
     let line = String(decoding: Command.renameWorkspace(id: "w2", name: "Nhân sự").line, as: UTF8.self)
     #expect(line.contains(#""name":"Nhân sự""#) && line.contains("renameWorkspace"))
 }

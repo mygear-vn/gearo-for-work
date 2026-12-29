@@ -84,6 +84,8 @@ impl Vm {
                 (self.sending, self.error) = (false, Some(error));
                 Change::Restore(text)
             }
+            // Giao diện Linux chưa có mục Tài liệu.
+            Event::Document { .. } => Change::Redraw,
             Event::Failed(e) => {
                 (self.sending, self.error) = (false, Some(e));
                 Change::Redraw
@@ -144,7 +146,16 @@ mod tests {
     use gfw_service::Status as Saved;
 
     fn message(id: i64, role: Role, content: &str) -> Message {
-        Message { id, role, content: content.into(), status: Saved::Done, model: None, metrics: None, sources: None }
+        Message {
+            id,
+            role,
+            content: content.into(),
+            status: Saved::Done,
+            model: None,
+            metrics: None,
+            sources: None,
+            recording: None,
+        }
     }
 
     fn open(vm: &mut Vm, id: &str, messages: Vec<Message>) -> Change {

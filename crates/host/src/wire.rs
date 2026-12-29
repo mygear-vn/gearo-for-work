@@ -3,7 +3,7 @@
 
 use gfw_core::{Lang, Settings, bytes, ram};
 use gfw_service::bus::{Event, Status};
-use gfw_service::documents::{cites, place_text};
+use gfw_service::documents::{cites, is_recording, place_text};
 use gfw_service::models::hardware::Hardware;
 use gfw_service::models::select::{Fit, fit};
 use gfw_service::models::{Source, catalog};
@@ -45,6 +45,7 @@ impl View {
                 "workspaces": workspaces.iter().map(|w| json!({"id": w.id, "name": w.name})).collect::<Vec<_>>(),
                 "documents": documents.iter().map(|d| json!({
                     "id": d.id, "name": d.name, "path": d.path, "chunks": d.chunks, "size": bytes(d.size),
+                    "recording": is_recording(&d.path),
                 })).collect::<Vec<_>>(),
                 "conversations": conversations.iter().map(|c| json!({"id": c.id, "title": c.title})).collect::<Vec<_>>(),
                 "models": models.iter().map(|m| installed(m, lang)).collect::<Vec<_>>(),
@@ -58,6 +59,10 @@ impl View {
             Event::SendRejected { text, error } => {
                 json!({"type": "sendRejected", "text": text, "error": error.message(lang)})
             }
+            Event::Document { id, name, parts } => json!({
+                "type": "document", "id": id, "name": name,
+                "parts": parts.iter().map(|p| json!({"place": place_text(&p.place, lang), "text": p.text})).collect::<Vec<_>>(),
+            }),
             Event::Failed(e) => json!({"type": "failed", "error": e.message(lang)}),
             Event::Fatal(e) => json!({"type": "fatal", "error": e.message(lang)}),
             Event::Audit(log) => json!({
@@ -174,7 +179,9 @@ fn status(s: &Status, settings: &Settings) -> Value {
         "engineInstalled": s.engine_installed,
         "engines": engines, "models": models,
         "importing": s.importing, "reading": s.reading, "readingPage": s.reading_page.map(|(done, total)| json!([done, total])),
-         "generating": s.generating, "modelsDir": s.models_dir,
+        "readingTime": s.reading_time.map(|(done, total)| json!([done, total])),
+        "writingPart": s.writing_part.map(|(n, total)| json!([n, total])),
+        "generating": s.generating, "modelsDir": s.models_dir,
     })
 }
 

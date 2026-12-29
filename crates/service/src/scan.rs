@@ -1,7 +1,7 @@
-//! Nhận dạng chữ trong bản quét và ảnh trên macOS.
+//! Nhận dạng chữ trong bản quét và ảnh, và tiếng nói trong file ghi âm, trên macOS.
 //!
-//! `gearo-ocr` (Swift, dùng Vision của macOS) nằm cạnh lõi trong app và chạy trong sandbox cho từng file:
-//! không có mạng, chỉ đọc file đó. Mỗi trang xong là một dòng JSON trong file kết quả.
+//! `gearo-ocr` và `gearo-asr` (Swift, dùng Vision và Speech của macOS) nằm cạnh lõi trong app và chạy trong sandbox cho từng file:
+//! không có mạng, chỉ đọc file đó. Mỗi trang hay đoạn xong là một dòng JSON trong file kết quả.
 
 use crate::documents::{Scratch, real};
 use crate::{Inner, lock};
@@ -18,30 +18,35 @@ const STALL: Duration = Duration::from_secs(300);
 const POLL: Duration = Duration::from_millis(200);
 /// Khi ổ đĩa gần đầy, bước chuẩn bị của macOS có lúc hỏng; chỉ mở tiến trình mới mới thử lại được.
 const ATTEMPTS: usize = 3;
-/// Mã thoát của `gearo-ocr`.
+const OCR: &str = "gearo-ocr";
+const ASR: &str = "gearo-asr";
+/// Mã thoát chung của hai chương trình.
 const UNREADABLE: i32 = 3;
 const NO_VIETNAMESE: i32 = 4;
 
+/// Với bản quét, tính theo trang; với ghi âm, tính theo giây.
 #[derive(Deserialize)]
 struct Line {
     page: u32,
     total: u32,
+    #[serde(default)]
+    end: u32,
     text: String,
 }
 
 /// Chữ của từng trang, và lỗi nếu chưa đọc hết.
 pub(crate) type Scans = (Vec<(u32, String)>, Option<Error>);
 
-fn helper() -> Option<PathBuf> {
+fn helper(name: &str) -> Option<PathBuf> {
     if !cfg!(target_os = "macos") {
         return None;
     }
     // Bản release không nhận đường dẫn từ bên ngoài.
     #[cfg(debug_assertions)]
-    if let Some(p) = std::env::var_os("GEARO_OCR") {
-        return Some(p.into());
+    if let Some(p) = std::env::var_os("GEARO_HELPERS") {
+        return Some(Path::new(&p).join(name));
     }
-    let p = std::env::current_exe().ok()?.with_file_name("gearo-ocr");
+    let p = std::env::current_exe().ok()?.with_file_name(name);
     p.is_file().then_some(p)
 }
 
@@ -62,7 +67,7 @@ impl Inner {
         let mut left = pages.to_vec();
         let mut error = None;
         for _ in 0..ATTEMPTS {
-            let (lines, result) = match self.scan_once(path, &left, done.len()).await {
+            let (lines, result) = match self.recognize(OCR, path, &left, done.len()).await {
                 Ok(r) => r,
                 Err(e) => (vec![], Err(e)),
             };
@@ -86,8 +91,32 @@ impl Inner {
         (done, error.map(|_| Error::ScanIncomplete(left.len())))
     }
 
-    async fn scan_once(&self, path: &Path, pages: &[u32], before: usize) -> Result<(Vec<Line>, Result<()>)> {
-        let exe = real(&helper().ok_or(Error::ScanUnavailable)?)?;
+    /// Chữ của từng đoạn ghi âm theo giây bắt đầu, và lỗi nếu chưa nghe hết.
+    pub(crate) async fn listen(&self, path: &Path) -> Scans {
+        let _turn = self.scanning.lock().await;
+        let (lines, result) = match self.recognize(ASR, path, &[], 0).await {
+            Ok(r) => r,
+            Err(e) => (vec![], Err(e)),
+        };
+        lock(&self.live).reading_time = None;
+        (self.wake)();
+        let error = result.err().map(|e| match (e, lines.last()) {
+            (Error::ScanFailed, Some(l)) => Error::SpeechIncomplete(l.end),
+            (Error::ScanFailed, None) => Error::SpeechFailed,
+            (Error::ScanUnavailable, _) => Error::SpeechUnavailable,
+            (e, _) => e,
+        });
+        (lines.into_iter().map(|l| (l.page, l.text)).collect(), error)
+    }
+
+    async fn recognize(
+        &self,
+        name: &str,
+        path: &Path,
+        pages: &[u32],
+        before: usize,
+    ) -> Result<(Vec<Line>, Result<()>)> {
+        let exe = real(&helper(name).ok_or(Error::ScanUnavailable)?)?;
         let cache = self.paths.scan_cache();
         private_dir(&cache)?;
         let cache = real(&cache)?;
@@ -123,8 +152,15 @@ impl Inner {
             let n = raw.iter().filter(|b| **b == b'\n').count();
             if n != seen {
                 (seen, since) = (n, Instant::now());
-                let total = parse(&raw).first().map_or(pages.len(), |l| l.total as usize);
-                self.live(|l| l.reading_page = Some((before + n, before + total)));
+                let lines = parse(&raw);
+                self.live(|l| {
+                    if name == ASR {
+                        l.reading_time = Some(lines.last().map_or((0, 0), |l| (l.end, l.total)));
+                    } else {
+                        let total = lines.first().map_or(pages.len(), |l| l.total as usize);
+                        l.reading_page = Some((before + n, before + total));
+                    }
+                });
             } else if since.elapsed() > STALL {
                 return Ok((parse(&raw), Err(Error::ScanFailed)));
             }

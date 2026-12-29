@@ -6,7 +6,7 @@
 | M1 | Chat ngoại tuyến với GGUF, chọn engine và model theo máy, giao diện native | macOS (SwiftUI) chạy được. Còn: gõ bằng bộ gõ thật, WinUI 3, thử Linux |
 | M2 | Đọc PDF, DOCX, XLSX, PPTX, ảnh; tìm kiếm có trích dẫn | Hỏi đáp có trích dẫn, bản quét, ảnh và không gian làm việc chạy được trên macOS. Còn: thử với bản quét thật, tìm theo nghĩa, giao diện và nhận dạng chữ trên Linux |
 | M3 | Agent có cấp quyền từng việc, nhật ký, hoàn tác | Chưa bắt đầu |
-| M4 | Ghi âm cuộc họp, nhận dạng và đọc tiếng Việt, tạo ảnh qua ComfyUI | Chưa bắt đầu |
+| M4 | Ghi âm cuộc họp, nhận dạng và đọc tiếng Việt, tạo ảnh qua ComfyUI | Chuyển file ghi âm thành chữ và viết biên bản chạy được trên macOS 26 trở lên. Còn: thử với cuộc họp thật, ghi âm trong app, phân biệt người nói, đọc thành tiếng, tạo ảnh |
 | M5 | Bộ cài đã ký, cập nhật, hỗ trợ | Chưa bắt đầu |
 
 ## Việc còn lại của M1

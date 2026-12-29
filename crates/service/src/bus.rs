@@ -9,7 +9,7 @@ use crate::{Engine, Inner, Phase, Service, Transfer, lock};
 use gfw_core::{Error, Lang, Paths, Result, Settings, ThemeChoice};
 use gfw_models::catalog;
 use gfw_models::hardware::Hardware;
-use gfw_storage::{AuditEntry, Conversation, Document, Message, ModelRecord, Workspace};
+use gfw_storage::{AuditEntry, Conversation, Document, Message, ModelRecord, Passage, Workspace};
 use serde::Deserialize;
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -61,6 +61,10 @@ pub enum Command {
     /// Bỏ các file chưa đọc xong. File đã đọc vẫn còn.
     StopReading,
     DeleteDocument(String),
+    /// Viết biên bản từ một bản ghi âm, trong cuộc trò chuyện mới.
+    WriteMinutes(String),
+    /// Lấy chữ đã đọc được của một tài liệu.
+    ReadDocument(String),
     CreateWorkspace(String),
     RenameWorkspace {
         id: String,
@@ -97,6 +101,8 @@ impl Command {
             | Self::LoadAudit
             | Self::ExportAudit(_)
             | Self::AddDocuments(_)
+            | Self::WriteMinutes(_)
+            | Self::ReadDocument(_)
             | Self::StopReading => false,
         }
     }
@@ -142,6 +148,12 @@ pub enum Event {
         text: String,
         error: Arc<Error>,
     },
+    /// Chữ của tài liệu vừa được yêu cầu xem.
+    Document {
+        id: String,
+        name: String,
+        parts: Vec<Passage>,
+    },
     Failed(Arc<Error>),
     Audit(Vec<AuditEntry>),
     /// Không mở được dữ liệu, ứng dụng không chạy tiếp được.
@@ -164,6 +176,10 @@ pub struct Status {
     pub reading: usize,
     /// (đã xong, tổng số) trang của bản quét đang nhận dạng.
     pub reading_page: Option<(usize, usize)>,
+    /// (đã nghe, độ dài) tính theo giây của bản ghi âm.
+    pub reading_time: Option<(u32, u32)>,
+    /// (phần đang đọc, tổng số) khi viết biên bản từ bản ghi dài.
+    pub writing_part: Option<(usize, usize)>,
     pub hardware: Hardware,
     pub free_disk: u64,
     pub recommended: Option<String>,
@@ -368,6 +384,11 @@ fn run(service: &Service, s: &Shared, events: &mpsc::Sender<Event>, command: Com
             Ok(())
         }
         Command::DeleteDocument(id) => service.delete_document(&id),
+        Command::WriteMinutes(id) => service.write_minutes(&id).map(|c| *lock(&s.open) = Some(c)),
+        Command::ReadDocument(id) => match service.document_text(&id) {
+            Ok((name, parts)) => return s.deliver(events, Event::Document { id, name, parts }),
+            Err(e) => Err(e),
+        },
         Command::RenameWorkspace { id, name } => service.rename_workspace(&id, &name),
         // Cuộc trò chuyện đang mở thuộc không gian cũ.
         Command::CreateWorkspace(name) => {
@@ -444,6 +465,8 @@ impl Pump {
             importing: live.importing,
             reading: live.reading,
             reading_page: live.reading_page,
+            reading_time: live.reading_time,
+            writing_part: live.generation.as_ref().and_then(|g| g.part),
             hardware: live.hardware,
         };
         if self.settings.as_ref() != Some(&settings) {
@@ -572,6 +595,7 @@ mod tests {
                 text: String::new(),
                 thinking: false,
                 dropped: 0,
+                part: None,
             });
         });
         assert!(client.send(Command::OpenConversation(Some(conversation))));

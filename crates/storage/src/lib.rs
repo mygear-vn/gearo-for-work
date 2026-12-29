@@ -53,6 +53,7 @@ CREATE VIRTUAL TABLE chunk_index USING fts5(
 CREATE TRIGGER chunk_removed AFTER DELETE ON chunks BEGIN DELETE FROM chunk_index WHERE rowid=old.id; END;
 ALTER TABLE messages ADD COLUMN sources TEXT;
 ",
+    "ALTER TABLE messages ADD COLUMN recording TEXT;",
 ];
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -119,6 +120,8 @@ pub struct Message {
     /// Đoạn tài liệu đã đưa cho model, theo số [1], [2]… `None` khi không hỏi tài liệu,
     /// rỗng khi đã tìm mà không thấy gì.
     pub sources: Option<Vec<Passage>>,
+    /// Tin này yêu cầu viết biên bản từ bản ghi âm ở đường dẫn này.
+    pub recording: Option<PathBuf>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -311,6 +314,19 @@ impl Storage {
         Ok(())
     }
 
+    /// Mọi đoạn của một tài liệu, theo thứ tự trong file.
+    pub fn passages(&self, workspace: &str, path: &Path) -> Result<Vec<Passage>> {
+        self.list(
+            "SELECT d.name,d.path,c.place,c.text FROM chunks c JOIN documents d ON d.id=c.document_id
+             WHERE d.workspace_id=?1 AND d.path=?2 ORDER BY c.id",
+            params![workspace, path.to_str()],
+            |r| {
+                let path = PathBuf::from(r.get::<_, String>(1)?);
+                Ok(Passage { name: r.get(0)?, path, place: r.get(2)?, text: r.get(3)? })
+            },
+        )
+    }
+
     /// Các đoạn hợp với câu hỏi nhất trong một không gian làm việc, tốt nhất đứng đầu.
     pub fn search(&self, workspace: &str, question: &str, limit: u32) -> Result<Vec<Passage>> {
         let Some((column, terms)) = search::query(question) else { return Ok(vec![]) };
@@ -360,7 +376,7 @@ impl Storage {
 
     pub fn messages(&self, conversation: &str) -> Result<Vec<Message>> {
         self.list(
-            "SELECT seq,role,content,status,model,tokens,tokens_per_sec,first_token_ms,sources FROM messages
+            "SELECT seq,role,content,status,model,tokens,tokens_per_sec,first_token_ms,sources,recording FROM messages
              WHERE conversation_id=?1 AND superseded=0 ORDER BY seq",
             [conversation],
             |r| {
@@ -378,6 +394,7 @@ impl Storage {
                     model: r.get(4)?,
                     metrics,
                     sources: r.get::<_, Option<String>>(8)?.and_then(|s| serde_json::from_str(&s).ok()),
+                    recording: r.get::<_, Option<String>>(9)?.map(PathBuf::from),
                 })
             },
         )
@@ -421,6 +438,10 @@ impl Storage {
     pub fn set_sources(&self, message: i64, sources: &[Passage]) -> Result<()> {
         let json = serde_json::to_string(sources).map_err(|e| Error::Storage(e.to_string()))?;
         self.exec("UPDATE messages SET sources=?2 WHERE seq=?1", params![message, json]).map(drop)
+    }
+
+    pub fn set_recording(&self, message: i64, path: &Path) -> Result<()> {
+        self.exec("UPDATE messages SET recording=?2 WHERE seq=?1", params![message, path.to_str()]).map(drop)
     }
 
     /// Ẩn một tin nhắn và mọi tin sau nó. Dữ liệu cũ vẫn còn trong cơ sở dữ liệu.

@@ -110,3 +110,12 @@ Hỏi đáp thật với Gemma 4 E4B trên 4 tài liệu mẫu: 4 trong 5 câu �
 - Đường lỗi, thử bằng bộ nhận dạng giả: hỏng liên tục, hỏng giữa chừng rồi đọc tiếp, thiếu bộ nhận dạng.
 - Dòng tiến độ và nút Dừng chỉ được dựng hình riêng để xem, chưa bấm trong app.
 - Số đo và giới hạn: [ADR 0008](adr/0008-nhan-dang-chu.md).
+
+## Ghi âm và biên bản (29/12/2026)
+
+Dữ liệu test là văn bản tự viết, đọc bằng giọng Linh của macOS. Số đo nằm trong [ADR 0009](adr/0009-ghi-am-va-bien-ban.md).
+
+- Qua lõi đóng gói và sandbox: M4A 1 phút và 38 phút; hỏi tiếp sau biên bản trả lời đúng.
+- File hỏng và file im lặng báo đúng lỗi, và file im lặng nằm trong thư mục được bỏ qua. Dừng giữa chừng có hiệu lực sau 0,03 giây.
+- MP3 có tiếng ồn và MOV: chỉ chạy riêng `gearo-asr`, đọc được.
+- Giao diện: danh sách, tiến độ và trang xem chữ đã dựng ra ảnh để xem. CHƯA KIỂM THỬ bằng cách bấm trong app vì màn hình đang khóa.

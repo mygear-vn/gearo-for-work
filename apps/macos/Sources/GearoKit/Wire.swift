@@ -16,6 +16,15 @@ public struct Workspace: Decodable, Sendable, Identifiable, Equatable {
 public struct Document: Decodable, Sendable, Identifiable, Equatable {
     public let id, name, path, size: String
     public let chunks: Int
+    /// File ghi âm hoặc video, viết biên bản được.
+    public let recording: Bool
+}
+
+/// Chữ đã đọc được của một tài liệu.
+public struct DocumentText: Sendable, Identifiable, Equatable {
+    public struct Part: Decodable, Sendable, Equatable { public let place, text: String }
+    public let id, name: String
+    public let parts: [Part]
 }
 
 /// Một đoạn tài liệu model đã đọc để trả lời, đánh số như trong câu trả lời.
@@ -80,6 +89,10 @@ public struct Status: Decodable, Sendable, Equatable {
     public let reading: Int
     /// [đã xong, tổng số] trang của bản quét đang nhận dạng.
     public let readingPage: [Int]?
+    /// [đã nghe, độ dài] tính theo giây; độ dài 0 khi chưa biết.
+    public let readingTime: [Int]?
+    /// [phần đang đọc, tổng số] khi viết biên bản từ bản ghi dài hơn ngữ cảnh.
+    public let writingPart: [Int]?
     public let engines: [EngineOption]
     public let models: [CatalogModel]
     public let generating: String?
@@ -117,6 +130,7 @@ public enum Event: Sendable {
     case conversation(id: String?, [Message])
     case text(message: Int64, append: String, thinking: Bool, dropped: Int)
     case sendRejected(text: String, error: String)
+    case document(DocumentText)
     case failed(String)
     case fatal(String)
     case audit([AuditEntry])
@@ -127,7 +141,7 @@ public enum Event: Sendable {
 extension Event: Decodable {
     private enum Key: String, CodingKey {
         case type, `protocol`, status, id, messages, message, append, thinking, dropped
-        case text, error, entries
+        case text, error, entries, name, parts
     }
 
     public init(from decoder: Decoder) throws {
@@ -148,6 +162,10 @@ extension Event: Decodable {
         case "sendRejected":
             self = .sendRejected(
                 text: try c.decode(String.self, forKey: .text), error: try c.decode(String.self, forKey: .error))
+        case "document":
+            self = .document(DocumentText(
+                id: try c.decode(String.self, forKey: .id), name: try c.decode(String.self, forKey: .name),
+                parts: try c.decode([DocumentText.Part].self, forKey: .parts)))
         case "failed": self = .failed(try c.decode(String.self, forKey: .error))
         case "fatal": self = .fatal(try c.decode(String.self, forKey: .error))
         case "audit": self = .audit(try c.decode([AuditEntry].self, forKey: .entries))
@@ -167,7 +185,7 @@ public enum Command: Sendable, Equatable {
     case importModel(String), selectModel(String), deleteModel(String)
     case selectEngine(String), deleteEngine(String)
     case unload, loadAudit, stop
-    case exportAudit(String), addDocuments([String]), deleteDocument(String), stopReading
+    case exportAudit(String), addDocuments([String]), deleteDocument(String), readDocument(String), writeMinutes(String), stopReading
     case createWorkspace(String), renameWorkspace(id: String, name: String), selectWorkspace(String), deleteWorkspace(String)
     case change(Change)
 
@@ -200,6 +218,8 @@ public enum Command: Sendable, Equatable {
             case .exportAudit(let path): ("exportAudit", path)
             case .addDocuments(let paths): ("addDocuments", paths)
             case .deleteDocument(let id): ("deleteDocument", id)
+            case .readDocument(let id): ("readDocument", id)
+            case .writeMinutes(let id): ("writeMinutes", id)
             case .createWorkspace(let name): ("createWorkspace", name)
             case .renameWorkspace(let id, let name): ("renameWorkspace", ["id": id, "name": name])
             case .selectWorkspace(let id): ("selectWorkspace", id)

@@ -70,6 +70,17 @@ pub enum Error {
     /// Tài liệu đã được thêm nhưng còn thiếu chừng này trang quét.
     #[error("{0} scanned pages could not be read")]
     ScanIncomplete(usize),
+    #[error("speech recognition is not available")]
+    SpeechUnavailable,
+    #[error("speech recognition failed")]
+    SpeechFailed,
+    /// Bản ghi đã được thêm nhưng chỉ tới giây này.
+    #[error("recording was read only up to second {0}")]
+    SpeechIncomplete(u32),
+    #[error("no speech was found")]
+    NoSpeech,
+    #[error("the recording is no longer in the documents")]
+    RecordingGone,
     /// Nhiều file trong cùng một lần thêm: tên và lý do.
     #[error("{} documents could not be read", .0.len())]
     Documents(Vec<(String, Error)>),
@@ -83,6 +94,12 @@ pub enum Error {
     Storage(String),
     #[error("io: {0}")]
     Io(#[from] std::io::Error),
+}
+
+/// 754 thành "12:34", từ một giờ thì "1:02:05".
+pub fn clock(seconds: u32) -> String {
+    let (h, m, s) = (seconds / 3600, seconds / 60 % 60, seconds % 60);
+    if h > 0 { format!("{h}:{m:02}:{s:02}") } else { format!("{m}:{s:02}") }
 }
 
 impl Error {
@@ -185,6 +202,31 @@ impl Error {
                 format!("Đã thêm, nhưng còn {n} trang quét chưa đọc được. Mở mục Tài liệu và chọn Đọc lại file để thử lại."),
                 format!("Added, but {n} scanned pages could not be read. Choose Read the file again in Documents to retry."),
             ),
+            Error::SpeechUnavailable => lang
+                .pick(
+                    "Máy chưa có bộ nhận dạng giọng nói tiếng Việt. Cần macOS 26 trở lên. Mở Cài đặt hệ thống, mục Bàn phím, phần Đọc chính tả, thêm tiếng Việt, rồi thêm lại file.",
+                    "Vietnamese speech recognition is not installed. It needs macOS 26 or later. In System Settings, open Keyboard, then Dictation, add Vietnamese, then add the file again.",
+                )
+                .into(),
+            Error::SpeechFailed => lang
+                .pick(
+                    "Bộ nhận dạng giọng nói của macOS không chạy được. Hãy thêm lại file để thử lần nữa.",
+                    "The macOS speech recogniser did not run. Add the file again to retry.",
+                )
+                .into(),
+            Error::SpeechIncomplete(s) => lang.pick(
+                format!("Đã thêm, nhưng chỉ nghe được tới {}. Mở mục Tài liệu và chọn Đọc lại file để thử lại.", clock(*s)),
+                format!("Added, but only up to {}. Choose Read the file again in Documents to retry.", clock(*s)),
+            ),
+            Error::NoSpeech => lang
+                .pick("Không nghe thấy tiếng nói nào trong file.", "No speech was found in the file.")
+                .into(),
+            Error::RecordingGone => lang
+                .pick(
+                    "Bản ghi này không còn trong mục Tài liệu. Thêm lại file ghi âm rồi thử lại.",
+                    "This recording is no longer in Documents. Add the audio file again, then retry.",
+                )
+                .into(),
             Error::DocumentEncoding => lang
                 .pick(
                     "File không dùng bảng mã UTF-8. Mở file và lưu lại với mã UTF-8 rồi thêm lại.",

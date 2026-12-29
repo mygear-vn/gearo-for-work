@@ -5,6 +5,7 @@ pub mod bus;
 pub mod documents;
 mod generate;
 pub mod guard;
+mod minutes;
 mod scan;
 pub mod text;
 
@@ -68,6 +69,8 @@ pub struct Generation {
     pub thinking: bool,
     /// Số tin nhắn cũ không còn vừa ngữ cảnh.
     pub dropped: usize,
+    /// (phần đang đọc, tổng số) khi bản ghi âm dài hơn ngữ cảnh.
+    pub part: Option<(usize, usize)>,
 }
 
 /// Trạng thái thay đổi liên tục; `bus` gửi phần khác biệt cho giao diện.
@@ -84,6 +87,8 @@ pub struct Live {
     pub reading: usize,
     /// (đã xong, tổng số) trang của bản quét đang nhận dạng.
     pub reading_page: Option<(usize, usize)>,
+    /// (đã nghe, độ dài) tính theo giây của bản ghi âm; độ dài 0 khi chưa biết.
+    pub reading_time: Option<(u32, u32)>,
     pub error: Option<Arc<Error>>,
     pub hardware: Hardware,
     pub free_disk: u64,
@@ -645,11 +650,46 @@ impl Service {
         Ok(id)
     }
 
+    /// Mở cuộc trò chuyện mới và viết biên bản từ một bản ghi âm trong kho tài liệu.
+    pub fn write_minutes(&self, document: &str) -> Result<String> {
+        let model = self.ready_to_generate()?;
+        let (lang, workspace) = (self.settings().lang, self.settings().workspace);
+        let doc = self.document(document)?;
+        let id = self.inner.storage.create_conversation(
+            &workspace,
+            &title_from(&format!("{}{}", lang.pick("Biên bản: ", "Minutes: "), doc.name)),
+        )?;
+        let text = lang.pick(
+            format!("Viết biên bản cuộc họp từ bản ghi âm {}.", doc.name),
+            format!("Write the minutes of the meeting recorded in {}, in Vietnamese.", doc.name),
+        );
+        let message = self.inner.storage.add_message(&id, Role::User, &text, Status::Done, None)?;
+        self.inner.storage.set_recording(message, &doc.path)?;
+        self.generate(&id, model)?;
+        Ok(id)
+    }
+
+    fn document(&self, id: &str) -> Result<Document> {
+        let docs = self.inner.storage.documents(&self.settings().workspace)?;
+        docs.into_iter().find(|d| d.id == id).ok_or(Error::RecordingGone)
+    }
+
+    /// Chữ đã đọc được của một tài liệu.
+    pub fn document_text(&self, id: &str) -> Result<(String, Vec<Passage>)> {
+        let doc = self.document(id)?;
+        Ok((doc.name, self.inner.storage.passages(&self.settings().workspace, &doc.path)?))
+    }
+
     /// Sửa một tin nhắn đã gửi rồi trả lời lại từ đó.
     pub fn edit_and_resend(&self, conversation: &str, message_id: i64, text: &str) -> Result<()> {
         let model = self.ready_to_generate()?;
+        // Sửa lời yêu cầu biên bản thì vẫn là biên bản của bản ghi đó.
+        let recording = self.messages(conversation)?.into_iter().find(|m| m.id == message_id).and_then(|m| m.recording);
         self.inner.storage.supersede_from(conversation, message_id)?;
-        self.inner.storage.add_message(conversation, Role::User, text.trim(), Status::Done, None)?;
+        let id = self.inner.storage.add_message(conversation, Role::User, text.trim(), Status::Done, None)?;
+        if let Some(path) = recording {
+            self.inner.storage.set_recording(id, &path)?;
+        }
         self.generate(conversation, model)
     }
 
@@ -690,6 +730,7 @@ impl Service {
                 text: String::new(),
                 thinking: false,
                 dropped: 0,
+                part: None,
             });
         });
         let conversation = conversation.to_string();

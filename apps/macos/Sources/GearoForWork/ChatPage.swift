@@ -172,6 +172,9 @@ private struct Answer: View {
     private var waiting: String? {
         guard live, item.content.isEmpty else { return nil }
         if store.status?.engineState != .ready { return store.t("Đang nạp model vào bộ nhớ…", "Loading the model into memory…") }
+        if let p = store.status?.writingPart, p.count == 2 {
+            return store.t("Đang ghi ý chính, phần \(p[0]) trong \(p[1])", "Taking notes, part \(p[0]) of \(p[1])")
+        }
         return store.thinking ? store.t("Đang suy luận…", "Thinking…") : store.t("Đang đọc câu hỏi…", "Reading your message…")
     }
 

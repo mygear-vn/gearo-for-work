@@ -3,9 +3,10 @@ import GearoKit
 import SwiftUI
 import UniformTypeIdentifiers
 
-/// Các loại file lõi đọc được, xem `gfw_documents::EXTENSIONS` và `IMAGES`.
+/// Các loại file lõi đọc được, xem `EXTENSIONS`, `IMAGES` và `RECORDINGS` trong `gfw_documents`.
 private let readable: [UTType] =
-    [.folder] + ["pdf", "docx", "xlsx", "xls", "ods", "pptx", "txt", "md", "csv", "png", "jpg", "heic", "tiff", "webp"].compactMap { UTType(filenameExtension: $0) }
+    [.folder] + ["pdf", "docx", "xlsx", "xls", "ods", "pptx", "txt", "md", "csv", "png", "jpg", "heic", "tiff", "webp",
+        "m4a", "mp3", "wav", "aac", "aiff", "caf", "flac", "mp4", "mov", "m4v"].compactMap { UTType(filenameExtension: $0) }
 
 struct DocumentsPage: View {
     @Environment(Store.self) private var store
@@ -31,6 +32,7 @@ struct DocumentsPage: View {
         .animation(Motion.message, value: store.documents)
         .navigationTitle(store.t("Tài liệu", "Documents"))
         .navigationSubtitle(store.workspace?.name ?? "")
+        .sheet(item: Binding { store.viewing } set: { store.viewing = $0 }) { TextSheet(document: $0) }
         .toolbar {
             ToolbarItem(placement: .primaryAction) {
                 Button(store.t("Thêm tài liệu…", "Add documents…"), systemImage: "plus", action: choose).labelStyle(.titleAndIcon)
@@ -52,6 +54,10 @@ struct DocumentsPage: View {
 
     /// Tiến độ của bản quét. Trang đầu trên một máy mới chậm vì macOS phải chuẩn bị bộ nhận dạng.
     private var scan: String? {
+        if let t = store.status?.readingTime, t.count == 2 {
+            if t[1] == 0 { return store.t("Đang nghe bản ghi âm…", "Listening to the recording…") }
+            return store.t("Đang nghe bản ghi âm: \(clock(t[0])) trong \(clock(t[1]))", "Listening to the recording: \(clock(t[0])) of \(clock(t[1]))")
+        }
         guard let p = store.status?.readingPage, p.count == 2 else { return nil }
         if p[0] == 0 { return store.t("Đang chuẩn bị nhận dạng chữ. Lần đầu có thể mất một đến hai phút.", "Preparing text recognition. The first time can take a minute or two.") }
         return store.t("Đang nhận dạng chữ: xong \(p[0]) trong \(p[1]) trang", "Recognising text: \(p[0]) of \(p[1]) pages done")
@@ -62,8 +68,8 @@ struct DocumentsPage: View {
             Label(store.t("Hỏi đáp trên tài liệu của bạn", "Ask questions about your documents"), systemImage: "doc.text.magnifyingglass")
         } description: {
             Text(store.t(
-                "Kéo file hoặc thư mục vào đây. Gearo đọc PDF, bản quét, ảnh chụp, Word, Excel, PowerPoint và file văn bản ngay trên máy, rồi trả lời kèm số trang để bạn đối chiếu.",
-                "Drop files or folders here. Gearo reads PDFs, scans, photos, Word, Excel, PowerPoint and text files on this Mac and answers with page numbers you can check."))
+                "Kéo file hoặc thư mục vào đây. Gearo đọc PDF, bản quét, ảnh chụp, file Office và nghe ghi âm cuộc họp ngay trên máy, rồi trả lời kèm số trang hoặc phút giây để bạn đối chiếu.",
+                "Drop files or folders here. Gearo reads PDFs, scans, photos, Office files and meeting recordings on this Mac and answers with page numbers or times you can check."))
         } actions: {
             Button(store.t("Chọn file hoặc thư mục…", "Choose files or folders…"), action: choose)
                 .buttonStyle(.borderedProminent).tint(.brand).controlSize(.large)
@@ -88,8 +94,8 @@ struct DocumentsPage: View {
             Section {
                 ForEach(store.documents) { row($0) }
             } footer: {
-                Text(store.t("Chữ trong tài liệu được lưu trên máy này để tìm kiếm. Sửa file gốc thì thêm lại để cập nhật. Chữ nhận dạng từ bản quét và ảnh có thể sai dấu, nên hãy đối chiếu với bản gốc.",
-                    "The text of your documents is stored on this Mac for searching. Add a file again after changing it. Text recognised from scans and photos can contain mistakes, so check it against the original."))
+                Text(store.t("Chữ trong tài liệu được lưu trên máy này để tìm kiếm. Sửa file gốc thì thêm lại để cập nhật. Chữ nhận dạng từ bản quét, ảnh và ghi âm có thể sai, nên hãy đối chiếu với bản gốc.",
+                    "The text of your documents is stored on this Mac for searching. Add a file again after changing it. Text recognised from scans, photos and recordings can contain mistakes, so check it against the original."))
             }
         }
         .formStyle(.grouped)
@@ -97,6 +103,15 @@ struct DocumentsPage: View {
 
     private func row(_ d: Document) -> some View {
         LabeledContent {
+            if d.recording {
+                Button(store.t("Viết biên bản", "Write minutes")) { store.writeMinutes(d) }
+                    .disabled(!store.canSend)
+                    .help(store.ready ? store.t("Tóm tắt cuộc họp, quyết định và việc cần làm từ bản ghi này.", "Summary, decisions and action items from this recording.")
+                        : store.t("Cần chọn một model trước.", "Choose a model first."))
+                    .accessibilityLabel(store.t("Viết biên bản từ \(d.name)", "Write minutes from \(d.name)"))
+                Button(store.t("Xem chữ", "Read text")) { store.send(.readDocument(d.id)) }
+                    .accessibilityLabel(store.t("Xem chữ của \(d.name)", "Read the text of \(d.name)"))
+            }
             Button(store.t("Mở", "Open")) { openFile(d.path) }.accessibilityLabel(store.t("Mở \(d.name)", "Open \(d.name)"))
             Button(store.t("Gỡ…", "Remove…"), role: .destructive) { deleting = d }.accessibilityLabel(store.t("Gỡ \(d.name)", "Remove \(d.name)"))
         } label: {
@@ -113,11 +128,52 @@ struct DocumentsPage: View {
         .help(d.path)
         .contextMenu {
             Button(store.t("Hiện trong Finder", "Show in Finder")) { NSWorkspace.shared.activateFileViewerSelecting([URL(filePath: d.path)]) }
+            Button(store.t("Xem chữ đã đọc", "Read the extracted text")) { store.send(.readDocument(d.id)) }
             Button(store.t("Đọc lại file", "Read the file again")) { store.send(.addDocuments([d.path])) }
         }
     }
 
     private func choose() { chooseDocuments(store) }
+}
+
+/// 754 thành "12:34", từ một giờ thì "1:02:05".
+private func clock(_ s: Int) -> String {
+    let rest = String(format: "%02d", s % 60)
+    return s >= 3600 ? "\(s / 3600):" + String(format: "%02d", s / 60 % 60) + ":" + rest : "\(s / 60):" + rest
+}
+
+/// Chữ máy đã đọc hoặc nghe được, để đối chiếu với file gốc.
+struct TextSheet: View {
+    @Environment(Store.self) private var store
+    @Environment(\.dismiss) private var dismiss
+    let document: DocumentText
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text(document.name).font(.headline).lineLimit(1).truncationMode(.middle).accessibilityAddTraits(.isHeader)
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: 14) {
+                    ForEach(Array(document.parts.enumerated()), id: \.offset) { _, p in
+                        VStack(alignment: .leading, spacing: 3) {
+                            if !p.place.isEmpty { Text(p.place).font(.callout).foregroundStyle(.secondary).monospacedDigit() }
+                            Text(p.text).textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading)
+                        }
+                    }
+                }
+                .padding(.vertical, 4)
+            }
+            HStack {
+                Button(store.t("Sao chép toàn bộ", "Copy all")) {
+                    NSPasteboard.general.clearContents()
+                    NSPasteboard.general.setString(document.parts.map { "\($0.place)\n\($0.text)" }.joined(separator: "\n\n"), forType: .string)
+                    announce(store.t("Đã sao chép", "Copied"))
+                }
+                Spacer()
+                Button(store.t("Đóng", "Close")) { dismiss() }.keyboardShortcut(.cancelAction)
+            }
+        }
+        .padding(20).frame(width: 620, height: 560)
+    }
 }
 
 @MainActor private func chooseDocuments(_ store: Store) {

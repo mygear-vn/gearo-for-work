@@ -17,7 +17,7 @@ Bạn không truy cập được Internet, file hay ứng dụng nào trên máy
 Khi không chắc hoặc không biết, hãy nói rõ, không tự đặt ra số liệu hay nguồn.";
 
 /// Token định dạng quanh mỗi lượt (vai trò, dấu mở và đóng).
-const TURN_OVERHEAD: usize = 12;
+pub(crate) const TURN_OVERHEAD: usize = 12;
 
 impl Inner {
     pub(crate) async fn run_generation(
@@ -79,12 +79,26 @@ impl Inner {
             }
         });
 
-        let passages = self.passages(server, conversation, message_id).await?;
-        if let Some(p) = &passages {
-            self.storage.set_sources(message_id, p)?;
-            self.live(|l| l.revision += 1);
-        }
-        let (turns, used, dropped) = self.fit_context(server, conversation, message_id, passages.as_deref()).await?;
+        let asked = self.storage.messages(conversation)?.into_iter().rfind(|m| m.id < message_id);
+        let minutes = asked.and_then(|m| Some((m.recording?, m.content)));
+        let (turns, used, dropped) = if let Some((recording, request)) = minutes {
+            match self.minutes(server, conversation, message_id, &recording, &request).await {
+                Ok((turns, used)) => (turns, used, 0),
+                Err(e) => {
+                    if matches!(e, Error::EngineExited(_) | Error::OutOfMemory(_)) {
+                        *guard = None;
+                    }
+                    return Err(e);
+                }
+            }
+        } else {
+            let passages = self.passages(server, conversation, message_id).await?;
+            if let Some(p) = &passages {
+                self.storage.set_sources(message_id, p)?;
+                self.live(|l| l.revision += 1);
+            }
+            self.fit_context(server, conversation, message_id, passages.as_deref()).await?
+        };
         self.live(|l| {
             if let Some(g) = &mut l.generation {
                 g.dropped = dropped;

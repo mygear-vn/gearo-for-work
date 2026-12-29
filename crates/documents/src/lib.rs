@@ -11,6 +11,10 @@ use std::path::Path;
 pub const EXTENSIONS: [&str; 9] = ["pdf", "docx", "xlsx", "xls", "ods", "pptx", "txt", "md", "csv"];
 /// Ảnh chụp và bản quét. Chỉ macOS có bộ nhận dạng chữ, xem `gfw_service::scan`.
 pub const IMAGES: [&str; 8] = ["png", "jpg", "jpeg", "heic", "heif", "tif", "tiff", "webp"];
+/// Ghi âm và video cuộc họp. Chỉ macOS có bộ nhận dạng giọng nói.
+pub const RECORDINGS: [&str; 11] = ["m4a", "mp3", "wav", "aac", "aif", "aiff", "caf", "flac", "mp4", "mov", "m4v"];
+/// Video họp dài có thể tới vài GB; phần hình không được đọc.
+pub const MAX_RECORDING: u64 = 8_000_000_000;
 pub const MAX_FILE: u64 = 100_000_000;
 /// Chữ lấy ra từ một file; quá mức này thường là file cố tình nén để làm treo máy.
 pub const MAX_TEXT: usize = 20_000_000;
@@ -30,6 +34,8 @@ pub enum Place {
     /// Tiêu đề gần nhất phía trên. Rỗng nếu chưa có tiêu đề nào.
     Heading(String),
     Line(u32),
+    /// Giây bắt đầu của đoạn ghi âm.
+    Time(u32),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -39,11 +45,15 @@ pub struct Section {
 }
 
 pub fn supported(path: &Path) -> bool {
-    is_image(path) || extension(path).is_some_and(|e| EXTENSIONS.contains(&e.as_str()))
+    is_image(path) || is_recording(path) || extension(path).is_some_and(|e| EXTENSIONS.contains(&e.as_str()))
 }
 
 pub fn is_image(path: &Path) -> bool {
     cfg!(target_os = "macos") && extension(path).is_some_and(|e| IMAGES.contains(&e.as_str()))
+}
+
+pub fn is_recording(path: &Path) -> bool {
+    cfg!(target_os = "macos") && extension(path).is_some_and(|e| RECORDINGS.contains(&e.as_str()))
 }
 
 pub fn is_pdf(path: &Path) -> bool {

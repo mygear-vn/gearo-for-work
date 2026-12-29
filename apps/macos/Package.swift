@@ -10,6 +10,8 @@ let package = Package(
         .executableTarget(name: "GearoForWork", dependencies: ["GearoKit"]),
         // Nhận dạng chữ trong bản quét, chạy riêng trong sandbox.
         .executableTarget(name: "gearo-ocr", path: "Sources/GearoOCR"),
+        // Chuyển ghi âm thành chữ, cũng chạy riêng trong sandbox.
+        .executableTarget(name: "gearo-asr", path: "Sources/GearoASR"),
         .testTarget(name: "GearoKitTests", dependencies: ["GearoKit", "GearoForWork"]),
     ]
 )

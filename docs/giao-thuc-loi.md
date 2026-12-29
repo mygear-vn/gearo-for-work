@@ -29,6 +29,8 @@ Thư mục dữ liệu chỉ mở được bởi một lõi; lõi thứ hai tr�
 | `exportAudit` | đường dẫn file CSV sẽ ghi |
 | `addDocuments` | danh sách đường dẫn file hoặc thư mục |
 | `stopReading` | không có; bỏ các file chưa đọc xong |
+| `writeMinutes` | id tài liệu ghi âm; mở cuộc trò chuyện mới và viết biên bản |
+| `readDocument` | id tài liệu; trả về sự kiện `document` |
 | `deleteDocument`, `selectWorkspace`, `deleteWorkspace` | id |
 | `createWorkspace` | tên |
 | `renameWorkspace` | `{"id": …, "name": …}` |
@@ -41,7 +43,8 @@ Giao diện phải hỏi người dùng trước khi gửi `download`, `deleteMo
 | `type` | Nội dung |
 |---|---|
 | `settings` | Mọi cài đặt; kèm `status` khi câu chữ đổi theo |
-| `status` | Máy, bộ nhớ, engine, danh mục model, tiến độ tải. `reading`: số file đang chờ; `readingPage`: `[đã xong, tổng số]` trang của bản quét đang nhận dạng, hoặc null |
+| `status` | Máy, bộ nhớ, engine, danh mục model, tiến độ tải. `reading`: số file đang chờ; `readingPage`: `[đã xong, tổng số]` trang của bản quét đang nhận dạng, hoặc null; `readingTime`: `[đã nghe, độ dài]` tính theo giây của bản ghi âm; `writingPart`: `[phần, tổng số]` khi viết biên bản từ bản ghi dài |
+| `document` | Chữ đã đọc được của tài liệu: `id`, `name`, `parts` gồm `place` và `text` |
 | `library` | `workspaces`, `documents` và `conversations` của không gian đang mở, `models` đã có trên máy |
 | `conversation` | `id` và toàn bộ `messages` của cuộc đang mở. `sources` của tin: null khi không hỏi tài liệu, rỗng khi không tìm thấy |
 | `text` | `message`, `append` (chữ nối thêm), `thinking`, `dropped` (số tin cũ bị lược) |

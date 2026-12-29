@@ -68,6 +68,8 @@ public final class Store {
     public private(set) var fatal: String?
     /// Lõi dừng ngoài ý muốn; bấm khởi động lại là dùng tiếp được.
     public private(set) var lost = false
+    /// Chữ của tài liệu đang xem.
+    public var viewing: DocumentText?
     public private(set) var audit: [AuditEntry] = []
 
     public var draft = ""
@@ -125,6 +127,7 @@ public final class Store {
         case .sendRejected(let text, let e):
             (sending, error) = (false, e)
             if draft.isEmpty { draft = text }
+        case .document(let d): viewing = d
         case .failed(let e): (sending, error) = (false, e)
         case .fatal(let e): fatal = e
         case .audit(let log): audit = log
@@ -195,6 +198,13 @@ public final class Store {
             send(.send(conversation: open, text: text))
         }
         (sending, draft, editing, error) = (true, "", nil, nil)
+    }
+
+    /// Biên bản mở trong một cuộc trò chuyện mới.
+    public func writeMinutes(_ d: Document) {
+        guard canSend, d.recording else { return }
+        (page, editing, error, sending) = (.chat, nil, nil, true)
+        send(.writeMinutes(d.id))
     }
 
     public func startEdit(_ m: MessageItem) { (editing, draft) = (m.id, m.content) }
