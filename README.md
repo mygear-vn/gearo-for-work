@@ -4,12 +4,14 @@
 
 [English](README.en.md)
 
-**Trạng thái: beta kỹ thuật, 0.1.0.** Mới thử trên macOS Apple Silicon (M1, macOS 27). Linux và Windows chưa thử, Windows chưa biên dịch được. Xem [ma trận nền tảng](docs/ma-tran.md).
+**Trạng thái: beta kỹ thuật, 0.1.0.** Mới thử trên macOS Apple Silicon (M1, macOS 27). Linux chưa thử, giao diện Windows chưa viết. Xem [ma trận nền tảng](docs/ma-tran.md).
 
 ## Có gì trong bản này
 
 - Tải bộ chạy AI và model từ nguồn chính thức, có hỏi trước, kiểm tra SHA-256, tạm dừng và tải tiếp được.
 - Trò chuyện với model GGUF: xem chữ hiện dần, dừng, trả lời lại, sửa tin đã gửi, lưu lịch sử.
+- Chọn bộ chạy và model theo từng máy: hệ điều hành, x64 hay ARM64, loại GPU, bộ nhớ riêng hay dùng chung.
+- Giao diện native: SwiftUI trên macOS, GPUI trên Linux.
 - Khóa ngoại tuyến: từ chối mọi kết nối ra ngoài.
 - Tiếng Việt và tiếng Anh, nền tối và sáng, cỡ chữ 100–200%.
 
@@ -19,14 +21,16 @@ Tài liệu, agent, cuộc họp và tạo ảnh nằm ở các mốc sau, xem [
 
 Cần Rust 1.95 trở lên và Command Line Tools của Xcode.
 
-```bash
-cargo run --release -p gfw-desktop
-```
-
-Đóng gói thành ứng dụng macOS (ký tạm, chưa công chứng với Apple):
+macOS 15 trở lên, máy Apple Silicon. Đóng gói vào `dist` (ký tạm, chưa công chứng với Apple):
 
 ```bash
 scripts/bundle-macos.sh
+```
+
+Linux:
+
+```bash
+cargo run --release -p gfw-desktop
 ```
 
 Muốn thử mà không đụng dữ liệu thật, đặt `GEARO_WORK_DATA` thành một thư mục trống.
@@ -35,6 +39,10 @@ Muốn thử mà không đụng dữ liệu thật, đặt `GEARO_WORK_DATA` th�
 
 ```bash
 cargo test --workspace --locked
+```
+
+```bash
+scripts/test-macos.sh
 ```
 
 Nghiệm thu với engine và model thật (tải khoảng 660 MB lần đầu):
@@ -49,7 +57,7 @@ cargo run --release -p gfw-service --example qc -- /tmp/gearo-qc run
 
 ## Tài liệu
 
-[PRD](docs/PRD.md) · [Kiến trúc](ARCHITECTURE.md) · [Bảo mật](SECURITY.md) · [Lộ trình](ROADMAP.md) · [Ma trận](docs/ma-tran.md) · [Báo cáo QC](docs/bao-cao-qc.md) · [Hướng dẫn thử tay](docs/thu-tay.md) · [Quyết định kỹ thuật](docs/adr/)
+[PRD](docs/PRD.md) · [Kiến trúc](ARCHITECTURE.md) · [Giao thức của lõi](docs/giao-thuc-loi.md) · [Bố cục và chuyển động](docs/chuyen-dong.md) · [Bảo mật](SECURITY.md) · [Lộ trình](ROADMAP.md) · [Ma trận](docs/ma-tran.md) · [Báo cáo QC](docs/bao-cao-qc.md) · [Hướng dẫn thử tay](docs/thu-tay.md) · [Quyết định kỹ thuật](docs/adr/)
 
 ## Giấy phép
 

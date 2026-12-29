@@ -1,17 +1,20 @@
 #!/bin/bash
-# Đóng gói bản beta cho macOS Apple Silicon. Ký tạm (ad hoc), chưa công chứng với Apple.
-#   scripts/bundle-macos.sh [tùy chọn thêm cho cargo build]
+# Đóng gói app SwiftUI cùng lõi Rust cho macOS Apple Silicon. Ký tạm (ad hoc), chưa công chứng.
+# bundle-macos.sh [thư mục đích], mặc định là dist.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
-cargo build --release --locked -p gfw-desktop "$@"
-app="dist/Gearo for Work.app"
+cargo build --release --locked -p gfw-host
+swift build -c release --package-path apps/macos --scratch-path target/swift
+app="${1:-dist}/Gearo for Work.app"
 rm -rf "$app"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources/licenses"
 sed "s/@VERSION@/$version/g" packaging/macos/Info.plist > "$app/Contents/Info.plist"
-cp target/release/gearo-for-work "$app/Contents/MacOS/"
-cp LICENSE crates/desktop/assets/fonts/OFL.txt crates/desktop/assets/icons/LICENSE-LUCIDE "$app/Contents/Resources/licenses/"
-[ -f THIRD_PARTY_NOTICES.md ] && cp THIRD_PARTY_NOTICES.md "$app/Contents/Resources/licenses/"
+cp target/swift/release/GearoForWork "$app/Contents/MacOS/gearo-for-work"
+cp target/release/gearo-core "$app/Contents/MacOS/"
+strip -x "$app/Contents/MacOS/gearo-for-work"
+cp LICENSE THIRD_PARTY_NOTICES.md "$app/Contents/Resources/licenses/"
+codesign --force --sign - "$app/Contents/MacOS/gearo-core"
 codesign --force --sign - "$app"
-codesign --verify --strict "$app"
+codesign --verify --strict --deep "$app"
 echo "$app"

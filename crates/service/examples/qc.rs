@@ -219,6 +219,9 @@ fn crash(s: &Service) {
 }
 
 fn main() {
+    if gfw_service::guard::main() {
+        return;
+    }
     let args: Vec<String> = std::env::args().skip(1).collect();
     let [data, mode] = &args[..] else { panic!("cần: <thư-mục-dữ-liệu> setup|run|bus|crash|open") };
     match mode.as_str() {

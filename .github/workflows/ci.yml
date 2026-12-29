@@ -24,6 +24,8 @@ jobs:
       - run: cargo clippy --workspace --all-targets --locked -- -D warnings
       - run: cargo test --workspace --locked
       - run: scripts/check-boundaries.sh
+      - if: runner.os == 'macOS'
+        run: scripts/test-macos.sh
   supply-chain:
     runs-on: ubuntu-24.04
     steps:

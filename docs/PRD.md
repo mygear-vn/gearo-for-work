@@ -12,6 +12,10 @@
 4. Đổi model, xóa model, thêm file GGUF có sẵn.
 5. Khóa mạng, đổi ngôn ngữ, màu nền, cỡ chữ, xem nhật ký hoạt động.
 
+## Giao diện
+
+macOS dùng SwiftUI, Windows dùng WinUI 3, Linux dùng GPUI. Bố cục và chuyển động gần nhau, thành phần theo từng hệ điều hành, xem [chuyen-dong.md](chuyen-dong.md).
+
 ## Bố cục
 
 ```

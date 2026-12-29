@@ -32,7 +32,18 @@ cargo test --workspace --locked
 cargo run --release -p gfw-desktop
 ```
 
-Trên GB10, xem mục Models khi đang trả lời: phải ghi "chạy trên GPU". Danh mục hiện chỉ có bản engine CPU cho Linux ARM64, nên nhiều khả năng sẽ ghi "chạy trên CPU".
+### Engine theo máy
+
+1. Mở Models. Dòng đầu phải đúng tên GPU và kiểu bộ nhớ. GB10 phải ghi bộ nhớ dùng chung, không phải "không có GPU".
+2. Tải engine được ghi là hợp nhất: CUDA cho NVIDIA, Vulkan cho AMD và Intel. App thử engine ngay sau khi cài; nếu nó bị gỡ và báo không chạy được thì chép lại câu báo lỗi.
+3. Gửi một câu, xem mục Models: phải ghi "chạy trên GPU". Ghi lại token/s dưới câu trả lời.
+4. Chọn lần lượt các engine còn lại và lặp lại bước 3.
+
+## App macOS
+
+- Bấm Tải ở màn hình đầu, tạm dừng, tiếp tục, đợi cài xong rồi gửi một câu.
+- Bật Giảm chuyển động trong Cài đặt hệ thống: tin mới chỉ hiện dần, không trồi lên.
+- Đổi cỡ chữ 125, 150, 200%: chữ trò chuyện và ô nhập to lên, không bị cắt.
 
 ## Trình đọc màn hình
 

@@ -1,6 +1,6 @@
 //! Một lượt trả lời: bật engine nếu cần, cắt lịch sử cho vừa ngữ cảnh, stream và lưu.
 
-use crate::{Engine, Inner, lock};
+use crate::{Engine, Inner, guard, lock};
 use gfw_core::{Error, Result};
 use gfw_inference::chat::{Delta, Turn};
 use gfw_inference::llama::LlamaServer;
@@ -132,7 +132,9 @@ impl Inner {
         self.live(|l| l.engine = Engine::Loading);
         let exe = self.engine_exe().ok_or(Error::EngineMissing)?;
         let server = LlamaServer::start(&exe, &model.path, context, |pid, run_dir| {
-            let _ = std::fs::write(self.pid_file(), format!("{pid}\n{}", run_dir.display()));
+            let engine = format!("{pid}\n{}", run_dir.display());
+            *lock(&self.guard) = guard::Guard::watch(&engine);
+            let _ = std::fs::write(self.pid_file(), engine);
         })
         .await?;
         self.audit("engine.started", &format!("{} isolation={:?}", model.name, server.isolation));

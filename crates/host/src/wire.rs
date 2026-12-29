@@ -1,0 +1,181 @@
+//! Đổi sự kiện của service thành JSON cho giao diện native. Viết tay để dạng dữ liệu gửi đi
+//! không đổi theo khi kiểu bên trong thay đổi. Dữ liệu gửi kèm câu chữ đã theo ngôn ngữ đang chọn.
+
+use gfw_core::{Lang, Settings, bytes, ram};
+use gfw_service::bus::{Event, Status};
+use gfw_service::models::hardware::Hardware;
+use gfw_service::models::select::{Fit, fit};
+use gfw_service::models::{Source, catalog};
+use gfw_service::text::{backend_note, engine_text, fit_note, machine};
+use gfw_service::{Engine, Message, ModelRecord, Phase, Role, Status as Saved, Transfer};
+use serde_json::{Value, json};
+
+/// Nhớ những gì cần để diễn đạt sự kiện sau.
+#[derive(Default)]
+pub struct View {
+    settings: Settings,
+    status: Option<Box<Status>>,
+}
+
+impl View {
+    pub fn encode(&mut self, event: Event) -> Value {
+        let lang = self.settings.lang;
+        match event {
+            Event::Settings(s) => {
+                self.settings = s;
+                let s = &self.settings;
+                // Đổi ngôn ngữ hay ngữ cảnh làm câu chữ và mức hợp máy đổi theo.
+                let status = self.status.as_deref().map(|st| status(st, s));
+                json!({
+                    "type": "settings",
+                    "lang": s.lang, "theme": s.theme, "uiScale": s.ui_scale,
+                    "offlineLock": s.offline_lock, "contextTokens": s.context_tokens, "thinking": s.thinking,
+                    "activeModel": s.active_model, "status": status,
+                })
+            }
+            Event::Status(st) => {
+                let v = json!({"type": "status", "status": status(&st, &self.settings)});
+                self.status = Some(st);
+                v
+            }
+            Event::Library { conversations, models } => json!({
+                "type": "library",
+                "conversations": conversations.iter().map(|c| json!({"id": c.id, "title": c.title})).collect::<Vec<_>>(),
+                "models": models.iter().map(|m| installed(m, lang)).collect::<Vec<_>>(),
+            }),
+            Event::Conversation { id, messages } => json!({
+                "type": "conversation", "id": id, "messages": messages.iter().map(message).collect::<Vec<_>>(),
+            }),
+            Event::Text { message, append, thinking, dropped } => json!({
+                "type": "text", "message": message, "append": append, "thinking": thinking, "dropped": dropped,
+            }),
+            Event::SendRejected { text, error } => {
+                json!({"type": "sendRejected", "text": text, "error": error.message(lang)})
+            }
+            Event::Failed(e) => json!({"type": "failed", "error": e.message(lang)}),
+            Event::Fatal(e) => json!({"type": "fatal", "error": e.message(lang)}),
+            Event::Audit(log) => json!({
+                "type": "audit",
+                "entries": log.iter().map(|e| json!({"at": e.at, "action": e.action, "detail": e.detail})).collect::<Vec<_>>(),
+            }),
+        }
+    }
+}
+
+fn installed(m: &ModelRecord, lang: Lang) -> Value {
+    let license = if m.license.is_empty() {
+        lang.pick("giấy phép: chưa rõ", "licence: unknown")
+    } else {
+        m.license.as_str()
+    };
+    json!({"id": m.id, "name": m.name, "info": format!("{}, {license}", bytes(m.size)), "size": bytes(m.size), "imported": m.imported})
+}
+
+fn message(m: &Message) -> Value {
+    json!({
+        "id": m.id,
+        "role": match m.role { Role::User => "user", Role::Assistant => "assistant" },
+        "content": m.content,
+        "state": match m.status {
+            Saved::Done => "done",
+            Saved::Streaming => "streaming",
+            Saved::Stopped => "stopped",
+            Saved::Truncated => "truncated",
+            Saved::Interrupted => "interrupted",
+        },
+        "model": m.model,
+        "tokens": m.metrics.map(|x| x.tokens),
+        "tokensPerSec": m.metrics.map(|x| x.tokens_per_sec),
+    })
+}
+
+fn host(s: &Source) -> &str {
+    s.hosts.first().map_or("", |h| h.trim_start_matches('.'))
+}
+
+fn transfer(t: &Transfer, lang: Lang) -> Value {
+    let amount = format!("{} / {}", bytes(t.done), bytes(t.total));
+    let (state, text) = match &t.phase {
+        Phase::Running if t.bytes_per_sec > 0.0 => {
+            ("running", format!("{amount}, {}/s", bytes(t.bytes_per_sec as u64)))
+        }
+        Phase::Running => ("running", amount),
+        Phase::Verifying => ("verifying", lang.pick("Đang kiểm tra mã SHA-256…", "Checking the SHA-256…").to_string()),
+        Phase::Paused => ("paused", lang.pick(format!("Tạm dừng, {amount}"), format!("Paused, {amount}"))),
+        Phase::Failed(e) => ("failed", e.message(lang)),
+    };
+    let fraction = if t.total == 0 { 0.0 } else { t.done as f64 / t.total as f64 };
+    json!({"state": state, "text": text, "fraction": fraction})
+}
+
+fn status(s: &Status, settings: &Settings) -> Value {
+    let lang = settings.lang;
+    let hw: &Hardware = &s.hardware;
+    let moving = |id: &str| s.transfers.get(id).map(|t| transfer(t, lang));
+    let engines: Vec<Value> = catalog()
+        .engines_for(hw)
+        .iter()
+        .enumerate()
+        .map(|(i, e)| {
+            json!({
+                "id": e.id, "name": e.backend.name(), "note": backend_note(e.backend, lang),
+                "version": e.version, "license": e.license, "size": bytes(e.size()), "bytes": e.size(),
+                "host": e.files.first().map_or("", host),
+                "installed": s.installed_engines.contains(&e.id),
+                "current": s.engine_id.as_ref() == Some(&e.id),
+                "best": i == 0, "tested": e.tested, "failed": settings.failed_engines.contains(&e.id),
+                "transfer": moving(&e.id),
+            })
+        })
+        .collect();
+    let mut models: Vec<_> =
+        catalog().models.iter().map(|m| (fit(m, hw, settings.context_tokens), m.rank, m)).collect();
+    models.sort_by_key(|(fit, rank, _)| std::cmp::Reverse((*fit, *rank)));
+    let models: Vec<Value> = models
+        .into_iter()
+        .map(|(fit, _, m)| {
+            json!({
+                "id": m.id, "name": m.name, "quantization": m.quantization, "license": m.license,
+                "note": lang.pick(&m.note_vi, &m.note_en), "size": bytes(m.source.size), "bytes": m.source.size,
+                "memory": ram(m.estimated_memory(settings.context_tokens)), "host": host(&m.source),
+                "fit": match fit { Fit::Good => "good", Fit::Slow => "slow", Fit::TooBig => "tooBig" },
+                "fitNote": fit_note(fit, lang),
+                "suggested": s.recommended.as_ref() == Some(&m.id),
+                "transfer": moving(&m.id),
+            })
+        })
+        .collect();
+    json!({
+        "machine": machine(hw, lang),
+        "freeDisk": bytes(s.free_disk),
+        "memoryUsed": ram(s.memory_used), "memoryTotal": ram(s.memory_total),
+        "engineState": match s.engine {
+            Engine::Stopped => "stopped", Engine::Loading => "loading", Engine::Ready { .. } => "ready",
+        },
+        "engineText": engine_text(&s.engine, s.engine_memory, lang),
+        "engineInstalled": s.engine_installed,
+        "engines": engines, "models": models,
+        "importing": s.importing, "generating": s.generating, "modelsDir": s.models_dir,
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use gfw_core::Error;
+    use std::sync::Arc;
+
+    #[test]
+    fn text_follows_the_chosen_language() {
+        let mut v = View::default();
+        let vi = v.encode(Event::Failed(Arc::new(Error::Offline)));
+        assert!(vi["error"].as_str().unwrap().starts_with("Khóa ngoại tuyến"));
+        v.encode(Event::Status(Box::default()));
+        let s = v.encode(Event::Settings(Settings { lang: Lang::En, ..Settings::default() }));
+        assert!(s["status"]["engineText"].as_str().unwrap().starts_with("Not running"));
+        assert_eq!(
+            (s["lang"].as_str(), s["theme"].as_str()),
+            (Some("en"), Some(if cfg!(target_os = "linux") { "dark" } else { "system" }))
+        );
+    }
+}

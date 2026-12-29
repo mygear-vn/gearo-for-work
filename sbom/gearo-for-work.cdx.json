@@ -1284,6 +1284,17 @@
   },
   {
    "type": "library",
+   "name": "constant_time_eq",
+   "version": "0.6.2",
+   "purl": "pkg:cargo/constant_time_eq@0.6.2",
+   "licenses": [
+    {
+     "expression": "CC0-1.0 OR MIT-0 OR Apache-2.0"
+    }
+   ]
+  },
+  {
+   "type": "library",
    "name": "convert_case",
    "version": "0.10.0",
    "purl": "pkg:cargo/convert_case@0.10.0",
@@ -4092,6 +4103,17 @@
    "name": "new_debug_unreachable",
    "version": "1.0.6",
    "purl": "pkg:cargo/new_debug_unreachable@1.0.6",
+   "licenses": [
+    {
+     "expression": "MIT"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "name": "nix",
+   "version": "0.32.0",
+   "purl": "pkg:cargo/nix@0.32.0",
    "licenses": [
     {
      "expression": "MIT"
@@ -7158,6 +7180,17 @@
   },
   {
    "type": "library",
+   "name": "typed-path",
+   "version": "0.13.0",
+   "purl": "pkg:cargo/typed-path@0.13.0",
+   "licenses": [
+    {
+     "expression": "MIT OR Apache-2.0"
+    }
+   ]
+  },
+  {
+   "type": "library",
    "name": "typenum",
    "version": "1.20.1",
    "purl": "pkg:cargo/typenum@1.20.1",
@@ -8654,6 +8687,17 @@
   },
   {
    "type": "library",
+   "name": "zip",
+   "version": "9.10.1",
+   "purl": "pkg:cargo/zip@9.10.1",
+   "licenses": [
+    {
+     "expression": "MIT"
+    }
+   ]
+  },
+  {
+   "type": "library",
    "name": "zlib-rs",
    "version": "0.6.10",
    "purl": "pkg:cargo/zlib-rs@0.6.10",
@@ -8682,6 +8726,17 @@
    "licenses": [
     {
      "expression": "MIT"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "name": "zopfli",
+   "version": "0.8.4",
+   "purl": "pkg:cargo/zopfli@0.8.4",
+   "licenses": [
+    {
+     "expression": "Apache-2.0"
     }
    ]
   },

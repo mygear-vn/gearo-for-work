@@ -3,6 +3,8 @@
 
 pub mod bus;
 mod generate;
+pub mod guard;
+pub mod text;
 
 pub use gfw_core as core;
 pub use gfw_models as models;
@@ -10,7 +12,7 @@ pub use gfw_security::sandbox::Isolation;
 pub use gfw_storage::{AuditEntry, Conversation, Message, Metrics, ModelRecord, Role, Status};
 
 use gfw_core::{Error, Paths, Result, Settings};
-use gfw_inference::llama::{self, LlamaServer, RUN_DIR_PREFIX};
+use gfw_inference::llama::{self, LlamaServer};
 use gfw_models::download::{self, Progress, part_path};
 use gfw_models::hardware::{self, Hardware};
 use gfw_models::select;
@@ -21,7 +23,7 @@ use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
-use sysinfo::{Pid, ProcessRefreshKind, ProcessesToUpdate, System, UpdateKind};
+use sysinfo::{Pid, ProcessesToUpdate, System};
 use tokio::runtime::Runtime;
 use tokio_util::sync::CancellationToken;
 
@@ -88,6 +90,7 @@ struct Inner {
     settings: Mutex<Settings>,
     live: Mutex<Live>,
     engine: tokio::sync::Mutex<Option<LlamaServer>>,
+    guard: Mutex<Option<guard::Guard>>,
     transfers: Mutex<HashMap<String, CancellationToken>>,
     generation: Mutex<CancellationToken>,
     wake: Box<dyn Fn() + Send + Sync>,
@@ -165,27 +168,13 @@ impl Inner {
         self.paths.data.join("engine.pid")
     }
 
-    /// Ứng dụng bị tắt đột ngột có thể để lại engine đang giữ vài GB RAM.
-    /// Chỉ tắt tiến trình có dòng lệnh chứa đúng thư mục tạm mà lần chạy trước ghi lại.
+    /// Lần chạy trước tắt đột ngột mà bản canh cũng không kịp chạy, ví dụ khi mất điện giữa chừng.
     fn reap_orphan(&self) {
         let Ok(text) = std::fs::read_to_string(self.pid_file()) else { return };
         let _ = std::fs::remove_file(self.pid_file());
-        let Some((pid, run_dir)) = text.split_once('\n') else { return };
-        let Ok(pid) = pid.parse::<u32>() else { return };
-        if !run_dir.contains(RUN_DIR_PREFIX) {
-            return;
-        }
-        let Ok(mut sys) = System::new() else { return };
-        let pid = Pid::from_u32(pid);
-        let want = ProcessRefreshKind::nothing().with_cmd(UpdateKind::Always);
-        sys.refresh_processes_specifics(ProcessesToUpdate::Some(&[pid]), true, want);
-        if let Some(p) = sys.process(pid)
-            && p.cmd().iter().any(|a| a.to_string_lossy().contains(run_dir))
-        {
-            p.kill();
+        if guard::reap(&text) {
             self.audit("engine.reaped", "engine left over from a previous run");
         }
-        let _ = std::fs::remove_dir_all(run_dir);
     }
 
     async fn monitor(self: Arc<Self>) {
@@ -230,6 +219,7 @@ impl Inner {
             server.shutdown().await;
         }
         let _ = std::fs::remove_file(self.pid_file());
+        *lock(&self.guard) = None;
         self.live(|l| l.engine = Engine::Stopped);
     }
 
@@ -285,6 +275,7 @@ impl Service {
             settings: Mutex::new(settings),
             live: Mutex::new(Live { hardware: hardware::detect(), ..Live::default() }),
             engine: tokio::sync::Mutex::new(None),
+            guard: Mutex::default(),
             transfers: Mutex::default(),
             generation: Mutex::default(),
             wake: Box::new(wake),

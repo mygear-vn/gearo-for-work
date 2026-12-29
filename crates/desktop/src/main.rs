@@ -4,6 +4,9 @@ use gpui_kit::prelude::*;
 use gpui_kit::{Bounds, TitlebarOptions, WindowBounds, WindowOptions, px, size};
 
 fn main() {
+    if gfw_service::guard::main() {
+        return;
+    }
     let Some(paths) = Paths::standard() else {
         eprintln!("Không xác định được thư mục người dùng.");
         std::process::exit(1);

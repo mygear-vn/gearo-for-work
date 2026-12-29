@@ -21,7 +21,7 @@ def packages():
         meta = json.loads(subprocess.check_output(cmd, cwd=ROOT))
         pkgs = {p["id"]: p for p in meta["packages"]}
         nodes = {n["id"]: n for n in meta["resolve"]["nodes"]}
-        todo = [next(i for i, p in pkgs.items() if p["name"] == "gfw-desktop")]
+        todo = [i for i, p in pkgs.items() if p["name"] in ("gfw-desktop", "gfw-host")]
         seen = set()
         while todo:  # chỉ phụ thuộc đi vào bản phát hành, bỏ phụ thuộc chỉ dùng khi test
             i = todo.pop()
@@ -38,7 +38,7 @@ def notices(pkgs, catalog):
            "## Tài nguyên nhúng", "", "| Tên | Giấy phép | Nguồn | Ghi chú |", "|---|---|---|---|"]
     out += [f"| {n} | {l} | {u} | {d} |" for n, l, u, d in ASSETS]
     out += ["", "## Tải về khi người dùng đồng ý, không kèm trong bộ cài", "", "| Tên | Giấy phép | Nguồn | SHA-256 |", "|---|---|---|---|"]
-    out += [f"| llama.cpp {e['version']} {e['os']}-{e['arch']} | {e['license']} | {e['url']} | `{e['sha256']}` |" for e in catalog["engines"]]
+    out += [f"| llama.cpp {e['version']} {e['os']}-{e['arch']} {e['backend']} | {e['license']} | {f['url']} | `{f['sha256']}` |" for e in catalog["engines"] for f in e["files"]]
     out += [f"| {m['name']} {m['quantization']} | {m['license']} | {m['url']} | `{m['sha256']}` |" for m in catalog["models"]]
     out += ["", "## Mã sửa đổi", "",
             "`vendor/zed-xim-ctext`: mã của `xim-ctext` 0.5.1 (MIT, https://github.com/Riey/xim-rs), đổi tên để thay bản 0.3.0 có lỗi. Xem docs/adr/0003.",

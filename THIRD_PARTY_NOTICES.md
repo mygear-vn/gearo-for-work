@@ -13,19 +13,45 @@ File này do `scripts/licenses.py` sinh ra, đừng sửa tay.
 
 | Tên | Giấy phép | Nguồn | SHA-256 |
 |---|---|---|---|
-| llama.cpp 1.2.0 (b13368) macos-aarch64 | MIT | https://github.com/ggml-org/llama.cpp/releases/download/b13368/llama-b13368-bin-macos-arm64.tar.gz | `615d610946ca893197d29d6fe4fced29db4a65aafc06c6883617902cdf8b066c` |
-| llama.cpp 1.2.0 (b13368) linux-x86_64 | MIT | https://github.com/ggml-org/llama.cpp/releases/download/b13368/llama-b13368-bin-ubuntu-x64.tar.gz | `20bc773e5520fd593df1cd7f51d9845f4b7e565296fbda940db739727358ba83` |
-| llama.cpp 1.2.0 (b13368) linux-aarch64 | MIT | https://github.com/ggml-org/llama.cpp/releases/download/b13368/llama-b13368-bin-ubuntu-arm64.tar.gz | `d8d87879ea308f4f3e6bfcd2ed2b913e39da20d1da890958607be6aa51494580` |
+| llama.cpp 1.2.0 (b13368) macos-aarch64 metal | MIT | https://github.com/ggml-org/llama.cpp/releases/download/b13368/llama-b13368-bin-macos-arm64.tar.gz | `615d610946ca893197d29d6fe4fced29db4a65aafc06c6883617902cdf8b066c` |
+| llama.cpp 1.2.0 (b13368) linux-x86_64 cuda13 | MIT, NVIDIA CUDA EULA | https://github.com/ggml-org/llama.cpp/releases/download/b13368/llama-b13368-bin-ubuntu-cuda-13.5-x64.tar.gz | `5e02a5c20816617e12a1a80bccb28adb796effd60a277280bedece458d7f3ebd` |
+| llama.cpp 1.2.0 (b13368) linux-x86_64 cuda13 | MIT, NVIDIA CUDA EULA | https://github.com/ggml-org/llama.cpp/releases/download/b13368/cudart-llama-b13368-bin-ubuntu-cuda-13.5-x64.tar.gz | `23b3f4a151e762dc15690450a4504b6d0e32cce441a6b6fbe9ae9c5cb3cb875d` |
+| llama.cpp 1.2.0 (b13368) linux-x86_64 cuda12 | MIT, NVIDIA CUDA EULA | https://github.com/ggml-org/llama.cpp/releases/download/b13368/llama-b13368-bin-ubuntu-cuda-12.8-x64.tar.gz | `ded84158a9ea5af84349398dee449a17ab266584a2aa77ddfd1cf8dd7729cf82` |
+| llama.cpp 1.2.0 (b13368) linux-x86_64 cuda12 | MIT, NVIDIA CUDA EULA | https://github.com/ggml-org/llama.cpp/releases/download/b13368/cudart-llama-b13368-bin-ubuntu-cuda-12.8-x64.tar.gz | `c9bd3c9415eecbd5295e160845264d153e6715977be83b3469130d2900f5bc22` |
+| llama.cpp 1.2.0 (b13368) linux-x86_64 vulkan | MIT | https://github.com/ggml-org/llama.cpp/releases/download/b13368/llama-b13368-bin-ubuntu-vulkan-x64.tar.gz | `cf3808175fe69d93f2b5283a9585638603cb61a7b4e6bb7e03fc2f8994ebddd5` |
+| llama.cpp 1.2.0 (b13368) linux-x86_64 cpu | MIT | https://github.com/ggml-org/llama.cpp/releases/download/b13368/llama-b13368-bin-ubuntu-x64.tar.gz | `20bc773e5520fd593df1cd7f51d9845f4b7e565296fbda940db739727358ba83` |
+| llama.cpp 1.2.0 (b13368) linux-aarch64 cuda13 | MIT, NVIDIA CUDA EULA | https://github.com/ggml-org/llama.cpp/releases/download/b13368/llama-b13368-bin-ubuntu-cuda-13.5-arm64.tar.gz | `0fbf1afb636afa30ec80a8b9c2befd03c2a1e73d4fa9ebd3778fa2d69ff2242e` |
+| llama.cpp 1.2.0 (b13368) linux-aarch64 cuda13 | MIT, NVIDIA CUDA EULA | https://github.com/ggml-org/llama.cpp/releases/download/b13368/cudart-llama-b13368-bin-ubuntu-cuda-13.5-arm64.tar.gz | `256a0f9dd41147b7d6cee13a6f949b3d6a3500123a3b187695cec4566cb3257d` |
+| llama.cpp 1.2.0 (b13368) linux-aarch64 vulkan | MIT | https://github.com/ggml-org/llama.cpp/releases/download/b13368/llama-b13368-bin-ubuntu-vulkan-arm64.tar.gz | `fc115b1915440b027e787cbeb323afca71c79f461ac3e264f0df744b0c4f31be` |
+| llama.cpp 1.2.0 (b13368) linux-aarch64 cpu | MIT | https://github.com/ggml-org/llama.cpp/releases/download/b13368/llama-b13368-bin-ubuntu-arm64.tar.gz | `d8d87879ea308f4f3e6bfcd2ed2b913e39da20d1da890958607be6aa51494580` |
+| llama.cpp 1.2.0 (b13368) windows-x86_64 cuda13 | MIT, NVIDIA CUDA EULA | https://github.com/ggml-org/llama.cpp/releases/download/b13368/llama-b13368-bin-win-cuda-13.5-x64.zip | `587ec596e095bfdfa796197e47a8cd7116e580bf654d853f46fa5dd6e4efe70e` |
+| llama.cpp 1.2.0 (b13368) windows-x86_64 cuda13 | MIT, NVIDIA CUDA EULA | https://github.com/ggml-org/llama.cpp/releases/download/b13368/cudart-llama-bin-win-cuda-13.5-x64.zip | `c2bf4cc202bfbaaa7a0b75f5082457c3811326947bb216059b72839d844e9cba` |
+| llama.cpp 1.2.0 (b13368) windows-x86_64 cuda12 | MIT, NVIDIA CUDA EULA | https://github.com/ggml-org/llama.cpp/releases/download/b13368/llama-b13368-bin-win-cuda-12.4-x64.zip | `3295675782a69300436556f588fc56c3bd09200c6c9a259aca1114c0bcd56654` |
+| llama.cpp 1.2.0 (b13368) windows-x86_64 cuda12 | MIT, NVIDIA CUDA EULA | https://github.com/ggml-org/llama.cpp/releases/download/b13368/cudart-llama-bin-win-cuda-12.4-x64.zip | `8c79a9b226de4b3cacfd1f83d24f962d0773be79f1e7b75c6af4ded7e32ae1d6` |
+| llama.cpp 1.2.0 (b13368) windows-x86_64 vulkan | MIT | https://github.com/ggml-org/llama.cpp/releases/download/b13368/llama-b13368-bin-win-vulkan-x64.zip | `77549767d85ad0fa04d8c5823394baad7b24ee032e2f444b065c65d51e125a07` |
+| llama.cpp 1.2.0 (b13368) windows-x86_64 cpu | MIT | https://github.com/ggml-org/llama.cpp/releases/download/b13368/llama-b13368-bin-win-cpu-x64.zip | `6ddc1b22f4d41c191097cb1474e6ccc64d76f006c2b178cb04c61e64cddc103f` |
+| llama.cpp 1.2.0 (b13368) windows-aarch64 cuda13 | MIT, NVIDIA CUDA EULA | https://github.com/ggml-org/llama.cpp/releases/download/b13368/llama-b13368-bin-win-cuda-13.5-arm64.zip | `f3c6af15f4eedbeeb960a9c926150a4ef8585be1f25088a3e18315959ecfa53c` |
+| llama.cpp 1.2.0 (b13368) windows-aarch64 cuda13 | MIT, NVIDIA CUDA EULA | https://github.com/ggml-org/llama.cpp/releases/download/b13368/cudart-llama-bin-win-cuda-13.5-arm64.zip | `f89e7b2457f627d052dd99f42205ddfd01964454809754cdc649cffc74320dca` |
+| llama.cpp 1.2.0 (b13368) windows-aarch64 opencl | MIT | https://github.com/ggml-org/llama.cpp/releases/download/b13368/llama-b13368-bin-win-opencl-adreno-arm64.zip | `b49cd8d7382f16c5988591381cb482ed8b04e169b51ce5e25052bd036c607629` |
+| llama.cpp 1.2.0 (b13368) windows-aarch64 vulkan | MIT | https://github.com/ggml-org/llama.cpp/releases/download/b13368/llama-b13368-bin-win-vulkan-arm64.zip | `2ec662c8493b390b331fd7ac5162a7841f8c41555422f30767326817c0947400` |
+| llama.cpp 1.2.0 (b13368) windows-aarch64 cpu | MIT | https://github.com/ggml-org/llama.cpp/releases/download/b13368/llama-b13368-bin-win-cpu-arm64.zip | `657c75770f99e64ad1be8714244af0889e68fa77cb12fc080867e497286c7598` |
 | Qwen3 0.6B Q8_0 | Apache-2.0 | https://huggingface.co/Qwen/Qwen3-0.6B-GGUF/resolve/23749fefcc72300e3a2ad315e1317431b06b590a/Qwen3-0.6B-Q8_0.gguf | `9465e63a22add5354d9bb4b99e90117043c7124007664907259bd16d043bb031` |
 | Qwen3 1.7B Q8_0 | Apache-2.0 | https://huggingface.co/Qwen/Qwen3-1.7B-GGUF/resolve/90862c4b9d2787eaed51d12237eafdfe7c5f6077/Qwen3-1.7B-Q8_0.gguf | `061b54daade076b5d3362dac252678d17da8c68f07560be70818cace6590cb1a` |
+| Gemma 4 E2B Q4_0 QAT | Apache-2.0 | https://huggingface.co/google/gemma-4-E2B-it-qat-q4_0-gguf/resolve/675cff42a74c774d6cb76f76d8eacb49b48c9b93/gemma-4-E2B_q4_0-it.gguf | `fa401b55b07ee70a54c6dae3903c783a6e65064312529ea57175cb5f8dec6634` |
 | Qwen3 4B Q4_K_M | Apache-2.0 | https://huggingface.co/Qwen/Qwen3-4B-GGUF/resolve/bc640142c66e1fdd12af0bd68f40445458f3869b/Qwen3-4B-Q4_K_M.gguf | `7485fe6f11af29433bc51cab58009521f205840f5b4ae3a32fa7f92e8534fdf5` |
 | Qwen3 8B Q4_K_M | Apache-2.0 | https://huggingface.co/Qwen/Qwen3-8B-GGUF/resolve/7c41481f57cb95916b40956ab2f0b139b296d974/Qwen3-8B-Q4_K_M.gguf | `d98cdcbd03e17ce47681435b5150e34c1417f50b5c0019dd560e4882c5745785` |
+| Gemma 4 E4B Q4_0 QAT | Apache-2.0 | https://huggingface.co/google/gemma-4-E4B-it-qat-q4_0-gguf/resolve/4b4a2c1d584be7264f87aac328a1bc739ce81b6c/gemma-4-E4B_q4_0-it.gguf | `676c35070db6dbe52f93e9c864ee0fba4eddea94b9c875d9cb10daff453fbaee` |
+| Gemma 4 12B Q4_0 QAT | Apache-2.0 | https://huggingface.co/google/gemma-4-12B-it-qat-q4_0-gguf/resolve/29d097773436b69ff9feafd636ab4cf873786537/gemma-4-12b-it-qat-q4_0.gguf | `93567e57a8fe10b23569b9d9ec38cd005deedf71e29477c421a4b83f418a538b` |
+| gpt-oss 20B MXFP4 | Apache-2.0 | https://huggingface.co/ggml-org/gpt-oss-20b-GGUF/resolve/41e8a94d15d62070b36cf4553a0250717ecf46b8/gpt-oss-20b-MXFP4.gguf | `27cd6c432c7672cb812a92f611cf3ba7bbc35928262bb1e1253ff4ee6ae35901` |
+| Gemma 4 26B MoE Q4_0 QAT | Apache-2.0 | https://huggingface.co/google/gemma-4-26B-A4B-it-qat-q4_0-gguf/resolve/d1c082be9cf3c8a514acf63b8761f4b41935842e/gemma-4-26B_q4_0-it.gguf | `3eca3b8f6d7baf218a7dd6bba5fb59a56ee25fe2d567b6f5f589b4f697eca51d` |
+| Gemma 4 31B Q4_0 QAT | Apache-2.0 | https://huggingface.co/google/gemma-4-31B-it-qat-q4_0-gguf/resolve/59dde24573e7e61570dba08b18a2e1fe246955ed/gemma-4-31B_q4_0-it.gguf | `179cfb99212709597eae5929112cfca677e1bbf566178b479ae1da0c4772874b` |
+| gpt-oss 120B MXFP4 | Apache-2.0 | https://huggingface.co/ggml-org/gpt-oss-120b-GGUF/resolve/f59990363fbbb67f01bce03e5e7bf0929e3e320b/gpt-oss-120b-MXFP4.gguf | `582bd40f6886200101f4c4ed9f25f3fe80cc14c86e9e2b37746cd8904a0c622d` |
 
 ## Mã sửa đổi
 
 `vendor/zed-xim-ctext`: mã của `xim-ctext` 0.5.1 (MIT, https://github.com/Riey/xim-rs), đổi tên để thay bản 0.3.0 có lỗi. Xem docs/adr/0003.
 
-## Thư viện Rust (796)
+## Thư viện Rust (801)
 
 | Tên | Phiên bản | Giấy phép | Nguồn |
 |---|---|---|---|
@@ -144,6 +170,7 @@ File này do `scripts/licenses.py` sinh ra, đừng sửa tay.
 | const-oid | 0.10.3 | Apache-2.0 OR MIT | https://github.com/RustCrypto/formats |
 | const-random | 0.1.20 | MIT OR Apache-2.0 | https://github.com/tkaitchuck/constrandom |
 | const-random-macro | 0.1.18 | MIT OR Apache-2.0 | https://github.com/tkaitchuck/constrandom |
+| constant_time_eq | 0.6.2 | CC0-1.0 OR MIT-0 OR Apache-2.0 | https://codeberg.org/cesarb/constant_time_eq |
 | convert_case | 0.10.0 | MIT | https://github.com/rutrum/convert-case |
 | convert_case | 0.11.0 | MIT | https://github.com/rutrum/convert-case |
 | core-foundation | 0.10.1 | MIT OR Apache-2.0 | https://github.com/servo/core-foundation-rs |
@@ -400,6 +427,7 @@ File này do `scripts/licenses.py` sinh ra, đừng sửa tay.
 | naga | 31.0.1 | MIT OR Apache-2.0 | https://github.com/gfx-rs/wgpu |
 | naga-types | 31.0.1 | MIT OR Apache-2.0 | https://github.com/gfx-rs/wgpu |
 | new_debug_unreachable | 1.0.6 | MIT | https://github.com/mbrubeck/rust-debug-unreachable |
+| nix | 0.32.0 | MIT | https://github.com/nix-rust/nix |
 | no_std_io2 | 0.9.4 | Apache-2.0 OR MIT | https://github.com/wcampbell0x2a/no-std-io2 |
 | nohash-hasher | 0.2.0 | Apache-2.0 OR MIT | https://github.com/paritytech/nohash-hasher |
 | nom | 8.0.0 | MIT | https://github.com/rust-bakery/nom |
@@ -678,6 +706,7 @@ File này do `scripts/licenses.py` sinh ra, đừng sửa tay.
 | triomphe | 0.1.17 | MIT OR Apache-2.0 | https://github.com/Manishearth/triomphe |
 | try-lock | 0.2.5 | MIT | https://github.com/seanmonstar/try-lock |
 | ttf-parser | 0.25.1 | MIT OR Apache-2.0 | https://github.com/harfbuzz/ttf-parser |
+| typed-path | 0.13.0 | MIT OR Apache-2.0 | https://github.com/chipsenkbeil/typed-path |
 | typenum | 1.20.1 | MIT OR Apache-2.0 | https://github.com/paholg/typenum |
 | unarray | 0.1.4 | MIT OR Apache-2.0 | https://github.com/cameron1024/unarray |
 | unicase | 2.10.0 | MIT OR Apache-2.0 | https://github.com/seanmonstar/unicase |
@@ -814,9 +843,11 @@ File này do `scripts/licenses.py` sinh ra, đừng sửa tay.
 | zerovec-derive | 0.11.7 | Unicode-3.0 | https://github.com/unicode-org/icu4x |
 | zgvariant | 2.0.0 | MIT | https://github.com/z-galaxy/zgvariant/ |
 | zgvariant_derive | 2.0.0 | MIT | https://github.com/z-galaxy/zgvariant/ |
+| zip | 9.10.1 | MIT | https://github.com/zip-rs/zip2 |
 | zlib-rs | 0.6.10 | Zlib | https://github.com/trifectatechfoundation/zlib-rs |
 | zmij | 1.0.23 | MIT | https://github.com/dtolnay/zmij |
 | zocket | 0.2.3 | MIT | https://github.com/z-galaxy/zocket |
+| zopfli | 0.8.4 | Apache-2.0 | https://github.com/zopfli-rs/zopfli |
 | zoter | 0.3.0 | MIT | https://github.com/z-galaxy/zoter |
 | zruntime | 0.2.5 | MIT | https://github.com/z-galaxy/zruntime |
 | zune-core | 0.5.6 | MIT OR Apache-2.0 OR Zlib | https://github.com/etemesi254/zune-image |

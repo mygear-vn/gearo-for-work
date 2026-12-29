@@ -10,6 +10,7 @@ publish.workspace = true
 workspace = true
 
 [dependencies]
+serde.workspace = true
 gfw-core.workspace = true
 gfw-security.workspace = true
 gfw-storage.workspace = true

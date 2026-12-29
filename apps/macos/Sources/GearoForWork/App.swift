@@ -1,0 +1,108 @@
+import AppKit
+import GearoKit
+import SwiftUI
+
+@main
+struct GearoApp: App {
+    @NSApplicationDelegateAdaptor private var delegate: AppDelegate
+
+    var body: some Scene {
+        Window("Gearo for Work", id: "main") {
+            RootView()
+                .environment(delegate.store)
+                .environment(\.restartCore) { delegate.start() }
+                .frame(minWidth: 760, minHeight: 520)
+        }
+        .defaultSize(width: 1200, height: 800)
+        .commands { AppCommands(store: delegate.store) }
+    }
+}
+
+// Viết tay thay cho `@Entry`, vì macro đó cần Xcode.
+private struct RestartCoreKey: EnvironmentKey {
+    static let defaultValue: @MainActor @Sendable () -> Void = {}
+}
+
+/// macOS không có cỡ chữ động toàn hệ thống, nên cỡ chữ trò chuyện là một cài đặt của ứng dụng.
+private struct TextScaleKey: EnvironmentKey {
+    static let defaultValue: CGFloat = 1
+}
+
+extension EnvironmentValues {
+    var restartCore: @MainActor @Sendable () -> Void {
+        get { self[RestartCoreKey.self] }
+        set { self[RestartCoreKey.self] = newValue }
+    }
+    var textScale: CGFloat {
+        get { self[TextScaleKey.self] }
+        set { self[TextScaleKey.self] = newValue }
+    }
+}
+
+extension Color {
+    /// Đỏ MYGEAR; chữ trắng trên nền này đạt tương phản 5,3:1.
+    static let brand = Color(red: 0xD0 / 255, green: 0x29 / 255, blue: 0x15 / 255)
+}
+
+@MainActor
+final class AppDelegate: NSObject, NSApplicationDelegate {
+    let store = Store()
+    private var core: Core?
+
+    func applicationDidFinishLaunching(_: Notification) {
+        NSWindow.allowsAutomaticWindowTabbing = false
+        start()
+        #if GEARO_BENCH
+            Diagnostics.ask(store)
+        #endif
+    }
+
+    func start() {
+        // Lõi nằm cạnh file chạy trong gói ứng dụng, được ký cùng.
+        guard let exe = Bundle.main.executableURL?.deletingLastPathComponent().appending(path: "gearo-core") else { return }
+        do {
+            let core = try Core(executable: exe)
+            self.core = core
+            store.connect(core)
+        } catch {
+            store.apply(.fatal(store.t("Không mở được bộ xử lý: ", "Could not start the core: ") + error.localizedDescription))
+        }
+    }
+
+    func applicationShouldTerminateAfterLastWindowClosed(_: NSApplication) -> Bool { true }
+
+    /// Đợi lõi ghi nốt câu trả lời dở và tắt engine rồi mới thoát.
+    func applicationShouldTerminate(_ app: NSApplication) -> NSApplication.TerminateReply {
+        guard let core else { return .terminateNow }
+        store.willClose()
+        self.core = nil
+        DispatchQueue.global().async {
+            core.shutdown()
+            // Không dùng DispatchQueue.main: lúc này AppKit chạy vòng lặp kiểu modal.
+            RunLoop.main.perform(inModes: [.common, .modalPanel]) {
+                MainActor.assumeIsolated { NSApp.reply(toApplicationShouldTerminate: true) }
+            }
+            CFRunLoopWakeUp(CFRunLoopGetMain())
+        }
+        return .terminateLater
+    }
+}
+
+struct AppCommands: Commands {
+    let store: Store
+
+    var body: some Commands {
+        CommandGroup(replacing: .newItem) {
+            Button(store.t("Cuộc trò chuyện mới", "New chat")) { store.show(nil) }.keyboardShortcut("n")
+        }
+        CommandGroup(replacing: .appSettings) {
+            Button(store.t("Cài đặt…", "Settings…")) { store.page = .settings }.keyboardShortcut(",")
+        }
+        CommandGroup(after: .sidebar) {
+            Button("Chat") { store.page = .chat }.keyboardShortcut("1")
+            Button("Models") { store.page = .models }.keyboardShortcut("2")
+            Button(store.t("Dừng trả lời", "Stop answering")) { store.send(.stop) }
+                .keyboardShortcut(".").disabled(!store.writing)
+        }
+    }
+}

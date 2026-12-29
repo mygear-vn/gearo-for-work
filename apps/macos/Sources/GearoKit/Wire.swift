@@ -1,0 +1,185 @@
+// Dạng dữ liệu của `gearo-core`, xem docs/giao-thuc-loi.md.
+import Foundation
+
+public enum Lang: String, Codable, Sendable, CaseIterable { case vi, en }
+public enum Theme: String, Codable, Sendable, CaseIterable { case dark, light, system }
+
+public struct Conversation: Decodable, Sendable, Identifiable, Equatable {
+    public let id: String
+    public let title: String
+}
+
+public struct InstalledModel: Decodable, Sendable, Identifiable, Equatable {
+    public let id, name, info, size: String
+    public let imported: Bool
+}
+
+public struct Message: Decodable, Sendable, Equatable {
+    public enum Role: String, Decodable, Sendable { case user, assistant }
+    public enum State: String, Decodable, Sendable { case done, streaming, stopped, truncated, interrupted }
+    public let id: Int64
+    public let role: Role
+    public let content: String
+    public let state: State
+    public let model: String?
+    public let tokens: Int?
+    public let tokensPerSec: Double?
+}
+
+public struct Transfer: Decodable, Sendable, Equatable {
+    public enum State: String, Decodable, Sendable { case running, verifying, paused, failed }
+    public let state: State
+    public let text: String
+    public let fraction: Double
+}
+
+public struct EngineOption: Decodable, Sendable, Identifiable, Equatable {
+    public let id, name, note, version, license, size, host: String
+    public let bytes: Int64
+    public let installed, current, best, tested, failed: Bool
+    public let transfer: Transfer?
+}
+
+public struct CatalogModel: Decodable, Sendable, Identifiable, Equatable {
+    public enum Fit: String, Decodable, Sendable { case good, slow, tooBig }
+    public let id, name, quantization, license, note, size, memory, host, fitNote: String
+    public let bytes: Int64
+    public let fit: Fit
+    public let suggested: Bool
+    public let transfer: Transfer?
+}
+
+public struct Status: Decodable, Sendable, Equatable {
+    public enum Engine: String, Decodable, Sendable { case stopped, loading, ready }
+    public let machine, freeDisk, memoryUsed, memoryTotal, engineText, modelsDir: String
+    public let engineState: Engine
+    public let engineInstalled, importing: Bool
+    public let engines: [EngineOption]
+    public let models: [CatalogModel]
+    public let generating: String?
+}
+
+public struct Settings: Decodable, Sendable, Equatable {
+    public var lang: Lang
+    public var theme: Theme
+    public var uiScale: Int
+    public var offlineLock: Bool
+    public var contextTokens: Int
+    public var thinking: Bool
+    public var activeModel: String?
+}
+
+public struct AuditEntry: Decodable, Sendable, Equatable {
+    public let at: Int64
+    public let action, detail: String
+}
+
+public enum Event: Sendable {
+    case hello(protocolVersion: Int)
+    case settings(Settings, Status?)
+    case status(Status)
+    case library([Conversation], [InstalledModel])
+    case conversation(id: String?, [Message])
+    case text(message: Int64, append: String, thinking: Bool, dropped: Int)
+    case sendRejected(text: String, error: String)
+    case failed(String)
+    case fatal(String)
+    case audit([AuditEntry])
+    /// Tiến trình lõi kết thúc ngoài ý muốn.
+    case lost
+}
+
+extension Event: Decodable {
+    private enum Key: String, CodingKey {
+        case type, `protocol`, status, conversations, models, id, messages, message, append, thinking, dropped
+        case text, error, entries
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: Key.self)
+        switch try c.decode(String.self, forKey: .type) {
+        case "hello": self = .hello(protocolVersion: try c.decode(Int.self, forKey: .protocol))
+        case "settings":
+            self = .settings(try Settings(from: decoder), try c.decodeIfPresent(Status.self, forKey: .status))
+        case "status": self = .status(try c.decode(Status.self, forKey: .status))
+        case "library":
+            self = .library(
+                try c.decode([Conversation].self, forKey: .conversations),
+                try c.decode([InstalledModel].self, forKey: .models))
+        case "conversation":
+            self = .conversation(
+                id: try c.decodeIfPresent(String.self, forKey: .id), try c.decode([Message].self, forKey: .messages))
+        case "text":
+            self = .text(
+                message: try c.decode(Int64.self, forKey: .message), append: try c.decode(String.self, forKey: .append),
+                thinking: try c.decode(Bool.self, forKey: .thinking), dropped: try c.decode(Int.self, forKey: .dropped))
+        case "sendRejected":
+            self = .sendRejected(
+                text: try c.decode(String.self, forKey: .text), error: try c.decode(String.self, forKey: .error))
+        case "failed": self = .failed(try c.decode(String.self, forKey: .error))
+        case "fatal": self = .fatal(try c.decode(String.self, forKey: .error))
+        case "audit": self = .audit(try c.decode([AuditEntry].self, forKey: .entries))
+        case let other:
+            throw DecodingError.dataCorruptedError(forKey: .type, in: c, debugDescription: "unknown type \(other)")
+        }
+    }
+}
+
+public enum Command: Sendable, Equatable {
+    case openConversation(String?)
+    case send(conversation: String?, text: String)
+    case editAndResend(conversation: String, message: Int64, text: String)
+    case regenerate(String)
+    case deleteConversation(String)
+    case download(String), pauseDownload(String), discardDownload(String)
+    case importModel(String), selectModel(String), deleteModel(String)
+    case selectEngine(String), deleteEngine(String)
+    case unload, loadAudit, stop
+    case change(Change)
+
+    public enum Change: Sendable, Equatable {
+        case lang(Lang), theme(Theme), uiScale(Int), offlineLock(Bool), contextTokens(Int), thinking(Bool)
+    }
+
+    /// Một dòng JSON, chưa có dấu xuống dòng.
+    public var line: Data {
+        let (name, arg): (String, Any?) =
+            switch self {
+            case .openConversation(let id): ("openConversation", id ?? NSNull())
+            case .send(let c, let text): ("send", ["conversation": c ?? NSNull(), "text": text] as [String: Any])
+            case .editAndResend(let c, let m, let text):
+                ("editAndResend", ["conversation": c, "message": m, "text": text] as [String: Any])
+            case .regenerate(let id): ("regenerate", id)
+            case .deleteConversation(let id): ("deleteConversation", id)
+            case .download(let id): ("download", id)
+            case .pauseDownload(let id): ("pauseDownload", id)
+            case .discardDownload(let id): ("discardDownload", id)
+            case .importModel(let path): ("importModel", path)
+            case .selectModel(let id): ("selectModel", id)
+            case .deleteModel(let id): ("deleteModel", id)
+            case .selectEngine(let id): ("selectEngine", id)
+            case .deleteEngine(let id): ("deleteEngine", id)
+            case .unload: ("unload", nil)
+            case .loadAudit: ("loadAudit", nil)
+            case .stop: ("stop", nil)
+            case .change(let c): ("change", c.json)
+            }
+        var object: [String: Any] = ["cmd": name]
+        if let arg { object["arg"] = arg }
+        // Chỉ gồm chuỗi, số và null nên luôn mã hóa được.
+        return (try? JSONSerialization.data(withJSONObject: object, options: .withoutEscapingSlashes)) ?? Data()
+    }
+}
+
+extension Command.Change {
+    var json: [String: Any] {
+        switch self {
+        case .lang(let v): ["key": "lang", "value": v.rawValue]
+        case .theme(let v): ["key": "theme", "value": v.rawValue]
+        case .uiScale(let v): ["key": "uiScale", "value": v]
+        case .offlineLock(let v): ["key": "offlineLock", "value": v]
+        case .contextTokens(let v): ["key": "contextTokens", "value": v]
+        case .thinking(let v): ["key": "thinking", "value": v]
+        }
+    }
+}

@@ -3,7 +3,7 @@
 | Mốc | Nội dung | Trạng thái |
 |---|---|---|
 | M0 | Thiết kế, ADR, mô hình đe dọa | Xong |
-| M1 | Chat ngoại tuyến với GGUF, quản lý model, giao diện GPUI | Chạy trên macOS Apple Silicon. Còn: gõ bằng bộ gõ thật, Linux, Windows |
+| M1 | Chat ngoại tuyến với GGUF, chọn engine và model theo máy, giao diện native | macOS (SwiftUI) chạy được. Còn: gõ bằng bộ gõ thật, WinUI 3, thử Linux |
 | M2 | Đọc PDF, DOCX, XLSX, PPTX, ảnh; tìm kiếm có trích dẫn | Chưa bắt đầu |
 | M3 | Agent có cấp quyền từng việc, nhật ký, hoàn tác | Chưa bắt đầu |
 | M4 | Ghi âm cuộc họp, nhận dạng và đọc tiếng Việt, tạo ảnh qua ComfyUI | Chưa bắt đầu |
@@ -11,7 +11,8 @@
 
 ## Việc còn lại của M1
 
-1. Thử gõ tiếng Việt theo [hướng dẫn](docs/thu-tay.md). Kết quả quyết định ADR 0003.
-2. Kênh engine cho Windows, rồi biên dịch và thử trên máy Windows x64.
-3. Biên dịch và chạy trên Linux x64 và ARM64 (GB10), chặn mạng engine bằng cơ chế của hệ điều hành.
-4. Build shader Metal sẵn trên máy có Xcode để lần mở đầu tiên nhanh hơn.
+1. Thử gõ tiếng Việt theo [hướng dẫn](docs/thu-tay.md) trên app macOS và Linux.
+2. Giao diện WinUI 3 dùng lại `gearo-core`; cần máy Windows để viết và thử.
+3. Biên dịch và chạy trên Linux x64 và ARM64 (GB10), thử engine CUDA và Vulkan, chặn mạng engine bằng cơ chế của hệ điều hành.
+4. Thêm [chuyển động chung](docs/chuyen-dong.md) vào giao diện GPUI trên Linux.
+5. Biểu tượng ứng dụng; chữ ký và công chứng của Apple (cần tài khoản nhà phát triển trả phí).

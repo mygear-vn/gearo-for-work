@@ -82,7 +82,7 @@ fn unzip(file: std::fs::File, out: &Path, budget: &mut u64) -> Result<()> {
     }
     for i in 0..zip.len() {
         let mut entry = zip.by_index(i).map_err(broken)?;
-        let name = entry.name().to_string();
+        let name = entry.name().map_err(broken)?.into_owned();
         // Dấu ":" chỉ ổ đĩa hoặc luồng phụ của NTFS.
         if !entry.is_file() || name.contains(['/', '\\', ':']) || name == ".." || name == "." {
             return Err(bad("unexpected path", Path::new(&name)));

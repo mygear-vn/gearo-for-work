@@ -1,0 +1,174 @@
+import Foundation
+import Observation
+
+public enum Page: Sendable { case chat, models, settings }
+
+/// Một tin nhắn trên màn hình. Là class để chữ mới chỉ làm vẽ lại đúng tin đó.
+@MainActor @Observable
+public final class MessageItem: Identifiable {
+    public nonisolated let id: Int64
+    public nonisolated let role: Message.Role
+    public private(set) var content: String
+    public private(set) var state: Message.State
+    public private(set) var model: String?
+    public private(set) var facts: String?
+    @ObservationIgnored private var parsed: MarkdownStream?
+    public private(set) var version = 0
+
+    init(_ m: Message) {
+        (id, role, content, state) = (m.id, m.role, m.content, m.state)
+        update(m)
+    }
+
+    /// Tin chưa hiện ra thì chưa tốn công phân tích.
+    public var text: MarkdownStream {
+        _ = version
+        if parsed == nil { parsed = MarkdownStream(content) }
+        return parsed ?? MarkdownStream()
+    }
+
+    func append(_ text: String) {
+        content += text
+        parsed?.append(text)
+        version += 1
+    }
+
+    func update(_ m: Message) {
+        if content != m.content {
+            content = m.content
+            parsed = nil
+            version += 1
+        }
+        if state != m.state { state = m.state }
+        model = m.model
+        if let n = m.tokens, let speed = m.tokensPerSec, n > 0 { facts = "\(n) token · \(Int(speed.rounded())) token/s" }
+    }
+}
+
+@MainActor @Observable
+public final class Store {
+    public var page: Page = .chat
+    public private(set) var settings: Settings?
+    public private(set) var status: Status?
+    public private(set) var conversations: [Conversation] = []
+    public private(set) var models: [InstalledModel] = []
+    public private(set) var loaded = false
+    public private(set) var open: String?
+    public private(set) var messages: [MessageItem] = []
+    public private(set) var thinking = false
+    public private(set) var dropped = 0
+    public private(set) var sending = false
+    public var error: String?
+    public private(set) var fatal: String?
+    /// Lõi dừng ngoài ý muốn; bấm khởi động lại là dùng tiếp được.
+    public private(set) var lost = false
+    public private(set) var audit: [AuditEntry] = []
+
+    public var draft = ""
+    public private(set) var editing: Int64?
+
+    @ObservationIgnored private var transmit: (Command) -> Void = { _ in }
+    @ObservationIgnored private var closing = false
+
+    public init() {}
+
+    public func connect(_ core: Core) {
+        transmit = core.send
+        (lost, fatal, closing) = (false, nil, false)
+        Task { [weak self] in
+            for await event in core.events {
+                self?.apply(event)
+                core.handled()
+            }
+        }
+    }
+
+    /// Dùng trong test: xem lệnh được gửi đi mà không cần lõi.
+    func connect(_ transmit: @escaping (Command) -> Void) { self.transmit = transmit }
+
+    public func willClose() { closing = true }
+
+    public func apply(_ event: Event) {
+        switch event {
+        case .hello(let version):
+            if version != 1 {
+                fatal = t("Bộ xử lý và giao diện khác phiên bản. Hãy cài lại ứng dụng.",
+                    "The app and its core are different versions. Reinstall the app.")
+            }
+        case .settings(let s, let st):
+            settings = s
+            if let st { status = st }
+        case .status(let s):
+            if s.generating == nil { (thinking, dropped) = (false, 0) }
+            status = s
+        case .library(let c, let m):
+            (conversations, models, loaded) = (c, m, true)
+        case .conversation(let id, let list):
+            if open != id { editing = nil }
+            (open, sending) = (id, false)
+            merge(list)
+        case .text(let id, let append, let thinking, let dropped):
+            if self.thinking != thinking { self.thinking = thinking }
+            if self.dropped != dropped { self.dropped = dropped }
+            if !append.isEmpty { messages.last { $0.id == id }?.append(append) }
+        case .sendRejected(let text, let e):
+            (sending, error) = (false, e)
+            if draft.isEmpty { draft = text }
+        case .failed(let e): (sending, error) = (false, e)
+        case .fatal(let e): fatal = e
+        case .audit(let log): audit = log
+        case .lost:
+            if !closing, fatal == nil { (lost, sending, status) = (true, false, nil) }
+        }
+    }
+
+    /// Giữ nguyên các tin đã có để không vẽ lại và không mất vị trí cuộn.
+    private func merge(_ list: [Message]) {
+        let old = Dictionary(messages.map { ($0.id, $0) }) { a, _ in a }
+        let next = list.map { m in
+            guard let item = old[m.id] else { return MessageItem(m) }
+            item.update(m)
+            return item
+        }
+        if next.map(\.id) != messages.map(\.id) { messages = next }
+    }
+
+    // MARK: Suy ra
+
+    public var lang: Lang { settings?.lang ?? .vi }
+    public func t(_ vi: String, _ en: String) -> String { lang == .vi ? vi : en }
+    public var activeModel: InstalledModel? { models.first { $0.id == settings?.activeModel } }
+    public var ready: Bool { status?.engineInstalled == true && activeModel != nil }
+    /// Cuộc trò chuyện đang mở có đang được trả lời không.
+    public var writing: Bool { open != nil && status?.generating == open }
+    public var busyElsewhere: Bool { status?.generating != nil && !writing }
+    public var canSend: Bool { ready && !sending && !lost && status?.generating == nil }
+    public var title: String {
+        conversations.first { $0.id == open }?.title ?? t("Cuộc trò chuyện mới", "New chat")
+    }
+    public var engine: EngineOption? { status?.engines.first(where: \.current) }
+
+    // MARK: Hành động
+
+    public func send(_ command: Command) { transmit(command) }
+
+    public func show(_ conversation: String?) {
+        page = .chat
+        editing = nil
+        if conversation != open || conversation == nil { send(.openConversation(conversation)) }
+    }
+
+    public func submit() {
+        let text = draft.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard canSend, !text.isEmpty else { return }
+        if let id = editing, let open {
+            send(.editAndResend(conversation: open, message: id, text: text))
+        } else {
+            send(.send(conversation: open, text: text))
+        }
+        (sending, draft, editing, error) = (true, "", nil, nil)
+    }
+
+    public func startEdit(_ m: MessageItem) { (editing, draft) = (m.id, m.content) }
+    public func cancelEdit() { (editing, draft) = (nil, "") }
+}

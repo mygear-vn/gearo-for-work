@@ -13,10 +13,14 @@ Báo lỗ hổng riêng cho MYGEAR, đừng mở issue công khai.
 | Gói nén độc, GGUF hỏng | Từ chối đường dẫn thoát ra ngoài và liên kết lạ; đọc GGUF có giới hạn | Test tự động |
 | Chuyển hướng tới mạng nội bộ | Kiểm tra lại mỗi bước chuyển hướng, chỉ nhận IP công cộng | Test tự động |
 | Markdown của model rò dữ liệu qua ảnh hoặc liên kết | Không tải ảnh; liên kết hiện đủ địa chỉ và hỏi trước; chỉ `http`, `https`, `mailto` | Test cho bộ lọc |
-| Ứng dụng chết để lại engine giữ RAM | Lần mở sau dọn đúng tiến trình đó | Có |
+| Ứng dụng chết để lại engine giữ RAM | Tiến trình canh tắt engine ngay khi lõi mất; lần mở sau dọn lại nếu cần. Chỉ tắt tiến trình có đúng thư mục tạm của lần chạy đó | `kill -9` lõi khi đang trả lời: engine tắt trong 1 giây |
+| Giao diện native và lõi bị nghe lén | Ống stdin/stdout riêng giữa cha và con, không cổng, không file | Test tự động |
+| Engine trên Windows nghe cổng loopback | Chỉ `127.0.0.1`, cổng ngẫu nhiên, bắt buộc có khóa | Kênh này đã thử trên macOS; Windows CHƯA KIỂM THỬ |
 
 ## Giới hạn đã biết
 
+- Lõi không tự hỏi trước khi tải hay xóa; hộp thoại xác nhận nằm ở giao diện.
+- Bản CUDA kèm thư viện NVIDIA theo giấy phép CUDA EULA, người dùng tải thẳng từ GitHub của llama.cpp. Hộp thoại tải có ghi giấy phép này.
 - SQLite không mã hóa. Ai mở được tài khoản máy tính thì đọc được lịch sử; nên bật FileVault.
 - Linux: engine không mở cổng IP, nhưng hệ điều hành chưa chặn mạng. Ứng dụng hiện rõ điều này.
 - Chưa bắt gói tin khi rút mạng, mới kiểm tra bằng `lsof` và sandbox.

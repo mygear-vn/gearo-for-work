@@ -1,5 +1,5 @@
 #!/bin/bash
-# Giữ ranh giới kiến trúc: chỉ `desktop` biết GPUI, và chỉ `design` chạm vào thành phần của GPUI Kit.
+# Giữ ranh giới kiến trúc: chỉ `desktop` (giao diện Linux) biết GPUI, và chỉ `design` chạm vào thành phần của GPUI Kit.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 bad=0

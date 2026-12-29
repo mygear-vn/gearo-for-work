@@ -1,8 +1,46 @@
 # Báo cáo QC và hiệu năng
 
-29/12/2026. Apple M1, 16 GB RAM, macOS 27.0 (26A428), màn hình 2560×1440 100 Hz tỷ lệ 1. Rust 1.100.1. Máy đang chạy việc khác lúc đo (load 11–22).
+29/12/2026. Apple M1, 16 GB RAM, macOS 27.0 (26A428), màn hình 2560×1440 100 Hz tỷ lệ 1. Rust 1.100.1. 
 
-## Ứng dụng, bản phát hành
+## App macOS SwiftUI, bản phát hành
+
+Đo bằng `scripts/bench-macos.sh`, Gemma 4 E4B Q4_0, câu trả lời dạng danh sách 12 mục.
+
+| Chỉ số | Mục tiêu | Đo được | Đạt |
+|---|---|---|---|
+| Mở app, từ lúc gọi tới khung hình đầu | < 1 s | 308–355 ms khi đã ấm (5 lần) | Có |
+| Lần mở đầu sau khi build | < 1 s | 712–1328 ms trên 12 bản build, 8 lần quá 1 s | **Chưa** |
+| RAM giao diện (RSS) | < 300 MB | 119 MB khi để yên, 65–107 MB khi đang trả lời; `gearo-core` thêm khoảng 13 MB | Có |
+| CPU luồng chính cho mỗi nhịp màn hình khi đang trả lời, p95 | < 16 ms | 5,1 và 7,0 ms; chậm nhất sau khi mở 47 ms | Có |
+| Khoảng cách giữa hai nhịp màn hình khi đang trả lời, p95 | < 16 ms | 10,1 và 20,0 ms trên màn hình 100 Hz | **Chưa** |
+| CPU khi để yên | | 0,03 s trong 10 s | |
+| Dung lượng gói | | 8,1 MB | |
+
+- 20 ms là lỡ đúng một nhịp của màn hình 100 Hz: việc xong trong khoảng 7 ms nhưng đôi khi bắt đầu quá sát nhịp kế tiếp. Chưa đo trên màn hình 60 Hz.
+- Có những lần khựng 50–340 ms khi model đang nạp hoặc đang chạy. Trong các lần ghi được cả CPU (54–101 ms), luồng chính chỉ dùng 0,1–9,7 ms, nên nguyên nhân nhiều khả năng là máy đang bận chạy model.
+- Lần mở đầu chậm nhiều khả năng do macOS kiểm tra file mới; chưa tách riêng được nguyên nhân.
+- Chưa đo trong app SwiftUI: cuộc trò chuyện hàng nghìn tin, cuộn liên tục.
+
+Đã thử bằng tay trên app: cài đặt lần đầu, hộp thoại tải (chưa bấm tải), gửi, dừng, sửa tin, đổi trang, nhật ký, nền tối và sáng, giết lõi giữa lúc trả lời rồi khởi động lại.
+
+Lỗi tìm thấy và đã sửa trong lần thử này: lõi bị giết thì engine còn sống và giữ khoảng 5 GB RAM; trang ngừng đi theo chữ mới; mục nhật ký không mở được bằng công cụ trợ năng.
+
+## Engine và model trên M1 16 GB (`llama-bench`)
+
+| Model | Ước lượng của app | Đo được | Đọc câu hỏi |
+|---|---|---|---|
+| Qwen3 0.6B | | 65 token/s | |
+| Gemma 4 E4B, model được đề xuất | 16,8 token/s | 16,1 token/s | 372 token/s |
+| Gemma 4 E4B, chỉ CPU | | 11,8 token/s | |
+| Qwen3 8B | 9,5 token/s | 9,7 token/s | 94 token/s |
+
+Tham số `ubatch` 2048, 8 luồng và KV 8 bit không nhanh hơn rõ rệt nên giữ mặc định của llama.cpp. So tiếng Việt bằng 5 câu hỏi: hai model ngang nhau ở chính tả, tóm tắt và tính toán; E4B được chọn vì nhanh hơn. Năm câu là quá ít để xếp hạng chất lượng.
+
+Ước lượng cho các máy khác **chưa được kiểm chứng**.
+
+## Bản GPUI (nay chỉ dành cho Linux), đo trên cùng máy
+
+Đo khi máy đang chạy việc khác (load 11–22).
 
 | Chỉ số | Mục tiêu | Đo được | Đạt |
 |---|---|---|---|
@@ -31,7 +69,9 @@ Lần mở đầu chậm nhiều khả năng do biên dịch shader Metal lúc c
 
 PASS: chat khi khóa ngoại tuyến không có socket IP; nhớ lượt trước; dừng trong 23–29 ms giữ phần đã viết; engine bị `kill -9` rồi phục hồi; báo lỗi tin quá dài; từ chối tải khi khóa mạng; chữ stream khớp bản đã lưu; đóng app trong 54 ms và engine tắt theo; mở lại còn lịch sử.
 
-Tự động: 34 test đạt, clippy không cảnh báo, kiểm tra ranh giới đạt.
+Kết quả này đo trước khi thêm phần chọn engine; `qc.rs` chưa chạy lại trọn bộ sau đó.
+
+Tự động: 42 test Rust và 10 test Swift đạt, clippy không cảnh báo, kiểm tra ranh giới đạt. Kênh loopback dùng cho Windows đã thử với engine thật trên macOS.
 
 ## Gõ tiếng Việt
 
@@ -41,7 +81,7 @@ Tự động: 34 test đạt, clippy không cảnh báo, kiểm tra ranh giới 
 
 ## Chuỗi cung ứng
 
-- `cargo deny`: giấy phép và nguồn đạt. 796 thư viện, không cái nào chỉ có GPL; MPL-2.0 có 3.
-- `cargo audit`: không có lỗ hổng đã biết. Sáu thư viện ngừng bảo trì: `chrono`, `paste`, `ttf-parser`, `zbus_names`, `zvariant`, `zvariant_derive`. `chrono` do `desktop` dùng trực tiếp để in giờ địa phương trong nhật ký; nên thay khi có lựa chọn ổn định.
+- `cargo deny`: giấy phép và nguồn đạt. 801 thư viện, không cái nào chỉ có GPL; MPL-2.0 có 3.
+- `cargo audit`: không có lỗ hổng đã biết. Trước đó `zip` 8.6 có 8 cảnh báo; đã nâng lên 9.10.1. Sáu thư viện ngừng bảo trì: `chrono`, `paste`, `ttf-parser`, `zbus_names`, `zvariant`, `zvariant_derive`. `chrono` do `desktop` dùng trực tiếp để in giờ địa phương trong nhật ký; nên thay khi có lựa chọn ổn định.
 - Quét secret bằng biểu thức tìm kiếm trước khi commit: không thấy. Gitleaks chỉ cấu hình trong CI, chưa chạy.
 - CI chưa chạy lần nào vì repo chưa có remote.

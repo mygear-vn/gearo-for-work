@@ -1,12 +1,12 @@
 use crate::design::*;
 use crate::shell::{Store, dispatch};
 use crate::vm::Vm;
-use gfw_core::{Lang, bytes, ram};
+use gfw_core::{bytes, ram};
 use gfw_service::bus::Command;
-use gfw_service::models::hardware::Hardware;
 use gfw_service::models::select::{Fit, fit};
-use gfw_service::models::{Backend, EngineEntry, ModelEntry, Source, catalog};
-use gfw_service::{Engine, Isolation, ModelRecord, Phase};
+use gfw_service::models::{EngineEntry, ModelEntry, Source, catalog};
+use gfw_service::text::{backend_note, engine_text, fit_note, machine};
+use gfw_service::{Engine, ModelRecord, Phase};
 use gpui_kit::prelude::*;
 use gpui_kit::{AnyElement, App, Context, Entity, PathPromptOptions, Subscription, Window, div, rems};
 
@@ -100,41 +100,6 @@ fn model_item(m: &'static ModelEntry) -> Item {
 
 fn current_engine(vm: &Vm) -> Option<&'static EngineEntry> {
     catalog().engine(vm.status.engine_id.as_deref()?)
-}
-
-/// "Apple M1, 16 GB bộ nhớ dùng chung cho CPU và GPU"
-fn machine(h: &Hardware, lang: Lang) -> String {
-    let total = ram(h.ram);
-    match &h.gpu {
-        Some(g) if h.cpu == g.name => lang.pick(
-            format!("{}, {total} bộ nhớ dùng chung cho CPU và GPU", h.cpu),
-            format!("{}, {total} memory shared by the CPU and GPU", h.cpu),
-        ),
-        Some(g) => match g.memory {
-            Some(vram) => lang.pick(
-                format!("{}, {total} RAM, GPU {} có {} VRAM", h.cpu, g.name, ram(vram)),
-                format!("{}, {total} RAM, {} GPU with {} VRAM", h.cpu, g.name, ram(vram)),
-            ),
-            None => lang.pick(
-                format!("{}, GPU {}, {total} bộ nhớ dùng chung", h.cpu, g.name),
-                format!("{}, {} GPU, {total} shared memory", h.cpu, g.name),
-            ),
-        },
-        None => lang.pick(
-            format!("{}, {total} RAM, không có GPU dùng được", h.cpu),
-            format!("{}, {total} RAM, no usable GPU", h.cpu),
-        ),
-    }
-}
-
-fn backend_note(b: Backend, lang: Lang) -> &'static str {
-    match b {
-        Backend::Metal => lang.pick("GPU của Apple", "Apple GPU"),
-        Backend::Cuda13 | Backend::Cuda12 => lang.pick("GPU NVIDIA, nhanh nhất", "NVIDIA GPU, fastest"),
-        Backend::OpenCl => lang.pick("GPU Adreno", "Adreno GPU"),
-        Backend::Vulkan => lang.pick("GPU của mọi hãng, tải nhẹ", "GPUs of any brand, small download"),
-        Backend::Cpu => lang.pick("Không dùng GPU, chậm hơn", "Does not use the GPU, slower"),
-    }
 }
 
 /// Bắt đầu cho người mới: một nút cài cả bộ chạy lẫn model hợp với máy.
@@ -278,41 +243,6 @@ fn transfer(store: &Entity<Store>, vm: &Vm, id: &str, name: &str, cx: &App) -> O
     )
 }
 
-fn engine_text(vm: &Vm, lang: Lang) -> String {
-    match &vm.status.engine {
-        Engine::Stopped => {
-            lang.pick("Chưa chạy. Tự bật khi bạn gửi tin.", "Not running. It starts when you send a message.").into()
-        }
-        Engine::Loading => lang.pick("Đang nạp model…", "Loading the model…").into(),
-        Engine::Ready { context, isolation, gpu_layers, .. } => {
-            let gpu = match gpu_layers {
-                Some((n, all)) if n == all => lang.pick("chạy trên GPU".to_string(), "on the GPU".to_string()),
-                Some((0, _)) => {
-                    lang.pick("chạy trên CPU, chậm hơn GPU".to_string(), "on the CPU, slower than a GPU".to_string())
-                }
-                Some((n, all)) => lang.pick(
-                    format!("{n}/{all} lớp trên GPU, còn lại trên CPU"),
-                    format!("{n}/{all} layers on the GPU, the rest on the CPU"),
-                ),
-                None => lang.pick("không rõ đang dùng GPU hay CPU".to_string(), "GPU or CPU use unknown".to_string()),
-            };
-            let guard = match isolation {
-                Isolation::Enforced => {
-                    lang.pick("mạng bị hệ điều hành chặn", "network blocked by the operating system")
-                }
-                Isolation::SocketOnly => lang.pick(
-                    "không mở cổng mạng, nhưng hệ điều hành chưa chặn mạng",
-                    "opens no network port, but the operating system does not block it",
-                ),
-            };
-            lang.pick(
-                format!("Đang chạy, {gpu}, ngữ cảnh {context} token, RAM {}, {guard}.", ram(vm.status.engine_memory)),
-                format!("Running, {gpu}, {context}-token context, {} RAM, {guard}.", ram(vm.status.engine_memory)),
-            )
-        }
-    }
-}
-
 impl Models {
     fn engine(&self, vm: &Vm, cx: &App) -> impl IntoElement {
         let lang = vm.lang();
@@ -326,7 +256,7 @@ impl Models {
         let text = match (&item, installed) {
             (None, _) => lang.pick("Chưa hỗ trợ máy này.", "Not supported on this computer.").into(),
             (_, false) => lang.pick("Chưa cài.", "Not installed.").into(),
-            _ => engine_text(vm, lang),
+            _ => engine_text(&vm.status.engine, vm.status.engine_memory, lang),
         };
         panel(cx)
             .child(subheading(
@@ -527,24 +457,7 @@ impl Models {
                     .child(note(id("note"), lang.pick(m.note_vi.clone(), m.note_en.clone()), cx))
                     .child(note(id("info"), info, cx))
                     .when(fits != Fit::Good, |d| {
-                        d.child(
-                            note(
-                                id("tight"),
-                                if fits == Fit::TooBig {
-                                    lang.pick(
-                                        "Máy không đủ bộ nhớ cho model này.",
-                                        "This computer does not have enough memory for it.",
-                                    )
-                                } else {
-                                    lang.pick(
-                                        "Chạy được nhưng chữ sẽ hiện chậm trên máy này.",
-                                        "Works, but answers will be slow on this computer.",
-                                    )
-                                },
-                                cx,
-                            )
-                            .text_color(cx.theme().danger),
-                        )
+                        d.child(note(id("tight"), fit_note(fits, lang), cx).text_color(cx.theme().danger))
                     }),
             )
             .child(

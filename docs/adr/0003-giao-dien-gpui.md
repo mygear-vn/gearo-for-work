@@ -1,6 +1,6 @@
 # ADR 0003: Giao diện bằng GPUI và GPUI Kit
 
-Trạng thái: **chấp nhận có điều kiện**, 29/12/2026. Điều kiện còn mở: gõ tiếng Việt bằng bộ gõ thật, và chạy thật trên Windows và Linux.
+Trạng thái: **chấp nhận có điều kiện**, 29/12/2026. Điều kiện còn mở: gõ tiếng Việt bằng bộ gõ thật, và chạy thật trên Windows và Linux.. Từ ADR 0005 chỉ còn áp dụng cho Linux.
 
 **Quyết định.** Dùng `gpui` 0.3.0 qua `gpui-kit` 1.2.0, khóa đúng phiên bản. Chỉ crate `desktop` biết GPUI; `scripts/check-boundaries.sh` kiểm tra trong CI. Lớp ứng dụng nói chuyện với giao diện qua `Command` và `Event`, nên nếu điều kiện còn mở không đạt thì chỉ phải thay crate `desktop`.
 

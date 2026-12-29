@@ -10,6 +10,7 @@ use gfw_core::{Error, Lang, Paths, Result, Settings, ThemeChoice};
 use gfw_models::catalog;
 use gfw_models::hardware::Hardware;
 use gfw_storage::{AuditEntry, Conversation, Message, ModelRecord};
+use serde::Deserialize;
 use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::{Arc, Condvar, Mutex, OnceLock, Weak};
@@ -24,7 +25,9 @@ const EVENTS: usize = 32;
 /// Làm tròn RAM để số nhấp nháy không bắt giao diện vẽ lại.
 const MEMORY_STEP: u64 = 100_000_000;
 
-#[derive(Clone, Debug, PartialEq)]
+/// Dạng JSON: `{"cmd":"send","arg":{...}}`, dùng bởi `gearo-core`.
+#[derive(Clone, Debug, PartialEq, Deserialize)]
+#[serde(tag = "cmd", content = "arg", rename_all = "camelCase")]
 pub enum Command {
     /// `None` là màn hình trò chuyện mới.
     OpenConversation(Option<String>),
@@ -53,7 +56,8 @@ pub enum Command {
     LoadAudit,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq, Deserialize)]
+#[serde(tag = "key", content = "value", rename_all = "camelCase")]
 pub enum Setting {
     Lang(Lang),
     Theme(ThemeChoice),

@@ -4,9 +4,12 @@ use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
 pub enum Lang {
     #[default]
+    #[serde(alias = "Vi")]
     Vi,
+    #[serde(alias = "En")]
     En,
 }
 
@@ -221,10 +224,14 @@ pub fn private_dir(p: &Path) -> Result<()> {
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
 pub enum ThemeChoice {
     #[default]
+    #[serde(alias = "Dark")]
     Dark,
+    #[serde(alias = "Light")]
     Light,
+    #[serde(alias = "System")]
     System,
 }
 
@@ -252,7 +259,8 @@ impl Default for Settings {
     fn default() -> Self {
         Self {
             lang: Lang::Vi,
-            theme: ThemeChoice::Dark,
+            // Trên macOS và Windows, app mới cài thường theo giao diện hệ thống.
+            theme: if cfg!(target_os = "linux") { ThemeChoice::Dark } else { ThemeChoice::System },
             ui_scale: 100,
             offline_lock: false,
             context_tokens: 8192,
