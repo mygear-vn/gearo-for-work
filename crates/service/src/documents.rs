@@ -178,7 +178,17 @@ pub fn cites(text: &str, n: usize) -> bool {
 impl Service {
     /// Đọc từng file ở nền. File lỗi không chặn các file còn lại.
     pub fn add_documents(&self, paths: Vec<PathBuf>) {
-        let workspace = self.settings().workspace;
+        self.add_to(self.settings().workspace, paths);
+    }
+
+    /// Không gian đã bị xóa trong lúc ghi thì dùng không gian đang mở.
+    pub fn add_recording(&self, path: PathBuf, workspace: &str) -> Result<()> {
+        let kept = self.inner.storage.workspaces()?.into_iter().find(|w| w.id == workspace);
+        self.add_to(kept.map_or_else(|| self.settings().workspace, |w| w.id), vec![path]);
+        Ok(())
+    }
+
+    fn add_to(&self, workspace: String, paths: Vec<PathBuf>) {
         let stop = lock(&self.inner.reading).clone();
         self.spawn(|s| async move {
             let files = tokio::task::spawn_blocking(move || expand(paths)).await.unwrap_or_default();

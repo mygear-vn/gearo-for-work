@@ -51,6 +51,10 @@ cargo run --release -p gfw-desktop
 - Thêm một file ghi âm cuộc họp thật (cần macOS 26, có tiếng Việt trong Cài đặt hệ thống, Bàn phím, Đọc chính tả). Bấm Xem chữ và so vài đoạn với bản ghi.
 - Bấm Viết biên bản. So quyết định, người phụ trách và hạn với cuộc họp; bấm số nguồn để xem đoạn và phút giây.
 - Thêm một file dài, bấm Dừng giữa chừng: file đó không được xuất hiện trong danh sách.
+- Bấm Ghi âm cuộc họp và cho phép dùng micro. Chấm cam của macOS và thanh đang ghi phải hiện; nói vài câu, thanh mức âm phải nhảy. Bấm Tạm dừng: chấm cam phải tắt. Ghi tiếp rồi Dừng và lưu: bản ghi phải vào danh sách và Xem chữ phải có cả hai phần.
+- Đang ghi thì rút tai nghe hoặc đổi micro: phải ghi tiếp, hoặc tạm dừng kèm thông báo. Đậy nắp máy rồi mở lại cũng vậy.
+- Tắt quyền micro trong Cài đặt hệ thống rồi bấm ghi: phải hiện thông báo kèm nút mở đúng chỗ bật lại.
+- Đang ghi thì thoát app và chọn Dừng ghi và thoát: mở lại app, bản ghi phải tự được đọc.
 - Ở nút không gian làm việc: tạo, đổi tên, chuyển qua lại, xóa. Trò chuyện và tài liệu của không gian này không được hiện ở không gian kia.
 
 ## Trình đọc màn hình

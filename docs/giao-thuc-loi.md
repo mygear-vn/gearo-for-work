@@ -29,6 +29,7 @@ Thư mục dữ liệu chỉ mở được bởi một lõi; lõi thứ hai tr�
 | `exportAudit` | đường dẫn file CSV sẽ ghi |
 | `addDocuments` | danh sách đường dẫn file hoặc thư mục |
 | `stopReading` | không có; bỏ các file chưa đọc xong |
+| `addRecording` | `{path, workspace}`: bản ghi âm của app, vào không gian lúc bắt đầu ghi; không gian đã xóa thì vào không gian đang mở |
 | `writeMinutes` | id tài liệu ghi âm; mở cuộc trò chuyện mới và viết biên bản |
 | `readDocument` | id tài liệu; trả về sự kiện `document` |
 | `deleteDocument`, `selectWorkspace`, `deleteWorkspace` | id |

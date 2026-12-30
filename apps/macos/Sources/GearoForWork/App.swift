@@ -10,11 +10,12 @@ struct GearoApp: App {
         Window("Gearo for Work", id: "main") {
             RootView()
                 .environment(delegate.store)
+                .environment(delegate.recorder)
                 .environment(\.restartCore) { delegate.start() }
                 .frame(minWidth: 760, minHeight: 520)
         }
         .defaultSize(width: 1200, height: 800)
-        .commands { AppCommands(store: delegate.store) }
+        .commands { AppCommands(store: delegate.store, recorder: delegate.recorder) }
     }
 }
 
@@ -47,10 +48,12 @@ extension Color {
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
     let store = Store()
+    let recorder = Recorder()
     private var core: Core?
 
     func applicationDidFinishLaunching(_: Notification) {
         NSWindow.allowsAutomaticWindowTabbing = false
+        recorder.deliver = { [store] in store.send(.addRecording(path: $0, workspace: $1)) }
         start()
         #if GEARO_BENCH
             Diagnostics.ask(store)
@@ -64,6 +67,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             let core = try Core(executable: exe)
             self.core = core
             store.connect(core)
+            recorder.recover()
         } catch {
             store.apply(.fatal(store.t("Không mở được bộ xử lý: ", "Could not start the core: ") + error.localizedDescription))
         }
@@ -73,6 +77,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     /// Đợi lõi ghi nốt câu trả lời dở và tắt engine rồi mới thoát.
     func applicationShouldTerminate(_ app: NSApplication) -> NSApplication.TerminateReply {
+        if recorder.active {
+            let alert = NSAlert()
+            alert.messageText = store.t("Đang ghi âm. Dừng ghi và thoát?", "Recording is in progress. Stop and quit?")
+            alert.informativeText = store.t("Bản ghi được lưu lại. Lần mở sau Gearo sẽ chuyển nó thành chữ.",
+                "The recording is saved. Gearo will turn it into text the next time you open it.")
+            alert.addButton(withTitle: store.t("Dừng ghi và thoát", "Stop and quit"))
+            alert.addButton(withTitle: store.t("Ghi tiếp", "Keep recording"))
+            guard alert.runModal() == .alertFirstButtonReturn else {
+                // Đang ghi thì cửa sổ phải còn đó để thấy và dừng được.
+                NSApp.windows.first(where: \.canBecomeMain)?.makeKeyAndOrderFront(nil)
+                return .terminateCancel
+            }
+            recorder.stop(deliver: false)
+        }
         guard let core else { return .terminateNow }
         store.willClose()
         self.core = nil
@@ -90,10 +108,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
 struct AppCommands: Commands {
     let store: Store
+    let recorder: Recorder
 
     var body: some Commands {
         CommandGroup(replacing: .newItem) {
             Button(store.t("Cuộc trò chuyện mới", "New chat")) { store.show(nil) }.keyboardShortcut("n")
+            Divider()
+            if recorder.active {
+                Button(store.t("Dừng và lưu bản ghi", "Stop and save the recording")) { recorder.finish(store) }.keyboardShortcut("r", modifiers: [.command, .shift])
+            } else {
+                Button(store.t("Ghi âm cuộc họp", "Record a meeting")) { recorder.begin(store) }
+                    .keyboardShortcut("r", modifiers: [.command, .shift]).disabled(!Recorder.supported || store.settings == nil)
+            }
+            Button(store.t("Mở thư mục ghi âm", "Open the recordings folder")) { recorder.showFolder() }
         }
         CommandGroup(replacing: .appSettings) {
             Button(store.t("Cài đặt…", "Settings…")) { store.page = .settings }.keyboardShortcut(",")

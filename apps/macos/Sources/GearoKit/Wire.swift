@@ -185,6 +185,7 @@ public enum Command: Sendable, Equatable {
     case importModel(String), selectModel(String), deleteModel(String)
     case selectEngine(String), deleteEngine(String)
     case unload, loadAudit, stop
+    case addRecording(path: String, workspace: String)
     case exportAudit(String), addDocuments([String]), deleteDocument(String), readDocument(String), writeMinutes(String), stopReading
     case createWorkspace(String), renameWorkspace(id: String, name: String), selectWorkspace(String), deleteWorkspace(String)
     case change(Change)
@@ -217,6 +218,7 @@ public enum Command: Sendable, Equatable {
             case .stopReading: ("stopReading", nil)
             case .exportAudit(let path): ("exportAudit", path)
             case .addDocuments(let paths): ("addDocuments", paths)
+            case .addRecording(let path, let workspace): ("addRecording", ["path": path, "workspace": workspace])
             case .deleteDocument(let id): ("deleteDocument", id)
             case .readDocument(let id): ("readDocument", id)
             case .writeMinutes(let id): ("writeMinutes", id)

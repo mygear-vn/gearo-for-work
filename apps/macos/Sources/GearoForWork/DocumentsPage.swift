@@ -34,6 +34,7 @@ struct DocumentsPage: View {
         .navigationSubtitle(store.workspace?.name ?? "")
         .sheet(item: Binding { store.viewing } set: { store.viewing = $0 }) { TextSheet(document: $0) }
         .toolbar {
+            ToolbarItem(placement: .primaryAction) { RecordButton().labelStyle(.titleAndIcon) }
             ToolbarItem(placement: .primaryAction) {
                 Button(store.t("Thêm tài liệu…", "Add documents…"), systemImage: "plus", action: choose).labelStyle(.titleAndIcon)
             }
@@ -73,6 +74,7 @@ struct DocumentsPage: View {
         } actions: {
             Button(store.t("Chọn file hoặc thư mục…", "Choose files or folders…"), action: choose)
                 .buttonStyle(.borderedProminent).tint(.brand).controlSize(.large)
+            RecordButton().controlSize(.large)
         }
     }
 
@@ -137,7 +139,7 @@ struct DocumentsPage: View {
 }
 
 /// 754 thành "12:34", từ một giờ thì "1:02:05".
-private func clock(_ s: Int) -> String {
+func clock(_ s: Int) -> String {
     let rest = String(format: "%02d", s % 60)
     return s >= 3600 ? "\(s / 3600):" + String(format: "%02d", s / 60 % 60) + ":" + rest : "\(s / 60):" + rest
 }

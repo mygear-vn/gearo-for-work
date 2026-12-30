@@ -118,4 +118,15 @@ Dữ liệu test là văn bản tự viết, đọc bằng giọng Linh của ma
 - Qua lõi đóng gói và sandbox: M4A 1 phút và 38 phút; hỏi tiếp sau biên bản trả lời đúng.
 - File hỏng và file im lặng báo đúng lỗi, và file im lặng nằm trong thư mục được bỏ qua. Dừng giữa chừng có hiệu lực sau 0,03 giây.
 - MP3 có tiếng ồn và MOV: chỉ chạy riêng `gearo-asr`, đọc được.
-- Giao diện: danh sách, tiến độ và trang xem chữ đã dựng ra ảnh để xem. CHƯA KIỂM THỬ bằng cách bấm trong app vì màn hình đang khóa.
+- Giao diện: danh sách, tiến độ và trang xem chữ đã dựng ra ảnh để xem. Bấm trong app: thử ngày 30/12, xem mục dưới.
+
+## Ghi âm trong app (30/12/2026)
+
+Máy Apple M1, 16 GB, macOS 27.0. Bản đóng gói tạm có file test đóng vai micro; không bật micro thật khi thử.
+
+- Bấm trong app: ghi, tạm dừng, ghi tiếp, chuyển trang, dừng và lưu, viết biên bản từ bản vừa ghi (đủ ba việc trong file test, có hạn và nguồn).
+- Nút đóng cửa sổ bị khóa khi đang ghi. Thoát app hiện hộp xác nhận; chọn dừng và thoát thì lần mở sau bản ghi được đọc.
+- Tắt đột ngột (`kill -9`) khi đang ghi: file còn nguyên phần đã ghi, mở lại app thì tự đọc và vào đúng không gian.
+- Đang ghi, đo 20 giây bằng `top`: 2,5% CPU, 48 MB.
+- Test tự động: từ chối quyền, không có micro, bản ghi rỗng, micro đổi 48 kHz sang 16 kHz bốn kênh, mất micro, micro im hẳn, trùng tên file.
+- CHƯA KIỂM THỬ: micro thật, hộp hỏi quyền, rút tai nghe, đậy nắp máy, ổ đĩa đầy giữa lúc ghi, cuộc họp dài thật. Cách thử: [thu-tay.md](thu-tay.md).

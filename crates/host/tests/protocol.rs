@@ -157,6 +157,25 @@ fn documents_belong_to_the_open_workspace() {
     core.send(r#"{"cmd":"selectWorkspace","arg":"default"}"#);
     core.until(|v| v["type"] == "library" && v["documents"].as_array().unwrap().is_empty());
 
+    // Bản ghi về không gian lúc bắt đầu ghi, không phải không gian đang mở. Dùng file chữ vì chỉ thử đường đi.
+    let note = files.path().join("Nội quy.txt");
+    let record =
+        |to: &str| serde_json::json!({"cmd": "addRecording", "arg": {"path": note, "workspace": to}}).to_string();
+    core.send(r#"{"cmd":"createWorkspace","arg":"Họp"}"#);
+    let made = core.until(|v| v["type"] == "library" && v["workspaces"].as_array().unwrap().len() == 3);
+    let meeting = made["workspaces"].as_array().unwrap().iter().find(|w| w["name"] == "Họp").unwrap()["id"].clone();
+    let meeting = meeting.as_str().unwrap();
+    core.send(r#"{"cmd":"selectWorkspace","arg":"default"}"#);
+    core.send(&record(meeting));
+    core.send(&format!(r#"{{"cmd":"selectWorkspace","arg":"{meeting}"}}"#));
+    core.until(|v| v["type"] == "library" && v["documents"].as_array().unwrap().len() == 1);
+    // Không gian đã xóa: bản ghi vào không gian đang mở.
+    core.send(&format!(r#"{{"cmd":"deleteWorkspace","arg":"{meeting}"}}"#));
+    core.until(|v| v["type"] == "library" && v["workspaces"].as_array().unwrap().len() == 2);
+    core.send(r#"{"cmd":"selectWorkspace","arg":"default"}"#);
+    core.send(&record(meeting));
+    core.until(|v| v["type"] == "library" && v["documents"].as_array().unwrap().len() == 1);
+
     let csv = files.path().join("nhat-ky.csv");
     core.send(&serde_json::json!({"cmd": "exportAudit", "arg": csv}).to_string());
     core.send(&format!(r#"{{"cmd":"deleteWorkspace","arg":"{legal}"}}"#));

@@ -15,7 +15,7 @@ An AI chat app that runs on your own computer, written in Rust. After one model 
 - Offline lock: refuses every outside connection.
 - Vietnamese and English, dark and light themes, 100–200% text size.
 
-On macOS there are also workspaces and cited answers over PDF, scans, images, recordings, Word, Excel and PowerPoint files, plus minutes written from meeting recordings. Agents, live recording and images belong to later milestones; see the [roadmap](ROADMAP.md).
+On macOS there are also workspaces and cited answers over PDF, scans, images, recordings, Word, Excel and PowerPoint files, plus meeting recording and minutes. Agents and images belong to later milestones; see the [roadmap](ROADMAP.md).
 
 ## Run from source
 

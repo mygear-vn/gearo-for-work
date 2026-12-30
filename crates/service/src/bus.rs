@@ -58,6 +58,11 @@ pub enum Command {
     ExportAudit(PathBuf),
     /// File hoặc thư mục, thêm vào không gian đang mở.
     AddDocuments(Vec<PathBuf>),
+    /// Bản ghi âm của app, thêm vào không gian lúc bắt đầu ghi.
+    AddRecording {
+        path: PathBuf,
+        workspace: String,
+    },
     /// Bỏ các file chưa đọc xong. File đã đọc vẫn còn.
     StopReading,
     DeleteDocument(String),
@@ -101,6 +106,7 @@ impl Command {
             | Self::LoadAudit
             | Self::ExportAudit(_)
             | Self::AddDocuments(_)
+            | Self::AddRecording { .. }
             | Self::WriteMinutes(_)
             | Self::ReadDocument(_)
             | Self::StopReading => false,
@@ -379,6 +385,7 @@ fn run(service: &Service, s: &Shared, events: &mpsc::Sender<Event>, command: Com
             service.add_documents(paths);
             Ok(())
         }
+        Command::AddRecording { path, workspace } => service.add_recording(path, &workspace),
         Command::StopReading => {
             service.stop_reading();
             Ok(())

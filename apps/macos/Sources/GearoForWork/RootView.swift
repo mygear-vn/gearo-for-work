@@ -5,22 +5,28 @@ struct RootView: View {
     @Environment(Store.self) private var store
     @Environment(\.restartCore) private var restart
     @State private var link: URL?
+    @Environment(Recorder.self) private var recorder
 
     var body: some View {
         @Bindable var store = store
         NavigationSplitView {
             Sidebar().navigationSplitViewColumnWidth(min: 200, ideal: 250, max: 360)
         } detail: {
-            ZStack {
-                switch store.page {
-                case .chat: ChatPage().transition(.opacity)
-                case .documents: DocumentsPage().transition(.opacity)
-                case .models: ModelsPage().transition(.opacity)
-                case .settings: SettingsPage().transition(.opacity)
+            // Xếp chồng thay vì safeAreaInset, để nội dung cuộn không trôi dưới thanh đang ghi.
+            VStack(spacing: 0) {
+                if recorder.state == .recording || recorder.state == .paused { RecordingBar() }
+                problem
+                ZStack {
+                    switch store.page {
+                    case .chat: ChatPage().transition(.opacity)
+                    case .documents: DocumentsPage().transition(.opacity)
+                    case .models: ModelsPage().transition(.opacity)
+                    case .settings: SettingsPage().transition(.opacity)
+                    }
                 }
+                .animation(Motion.page, value: store.page)
             }
-            .animation(Motion.page, value: store.page)
-            .safeAreaInset(edge: .top, spacing: 0) { problem.animation(Motion.page, value: store.error) }
+            .animation(Motion.page, value: store.error).animation(Motion.page, value: recorder.active)
         }
         .onChange(of: store.settings?.theme, initial: true) { _, theme in
             NSApp.appearance =
@@ -29,6 +35,12 @@ struct RootView: View {
                 case .light: NSAppearance(named: .aqua)
                 default: nil
                 }
+        }
+        // Đóng cửa sổ thì không còn thấy dấu hiệu đang ghi.
+        .windowDismissBehavior(recorder.active ? .disabled : .automatic)
+        .modifier(RecordingAlert())
+        .onChange(of: store.status?.reading) { old, new in
+            if new == 0, old ?? 0 > 0 { recorder.settled() }
         }
         // Liên kết do model viết ra: hỏi trước, chỉ mở web và thư.
         .environment(\.openURL, OpenURLAction { url in

@@ -5,7 +5,7 @@ Trạng thái: chấp nhận, 29/12/2026. Chỉ macOS 26 trở lên.
 ## Quyết định
 
 - Dùng `DictationTranscriber` trong framework Speech của macOS: có tiếng Việt, chạy trên máy, không tải thêm model. `SpeechTranscriber` mới hơn nhưng chưa có tiếng Việt.
-- Gọi từ `gearo-asr`, một chương trình Swift nằm cạnh lõi, chạy trong cùng sandbox không mạng như bản quét ([ADR 0008](0008-nhan-dang-chu.md)). App không bật micro, chỉ đọc file người dùng chọn.
+- Gọi từ `gearo-asr`, một chương trình Swift nằm cạnh lõi, chạy trong cùng sandbox không mạng như bản quét ([ADR 0008](0008-nhan-dang-chu.md)). Chương trình này không bật micro, chỉ đọc file.
 - macOS không đặt dấu câu tiếng Việt, nên chữ được xuống dòng theo chỗ người nói ngừng và gom thành đoạn khoảng nửa phút. Trích dẫn ghi phút giây của đoạn.
 - Bản ghi vào kho tài liệu như mọi file khác: tìm được, hỏi đáp được, xem lại toàn bộ chữ được.
 - Biên bản đọc cả bản ghi thay vì chỉ các đoạn tìm thấy. Bản ghi dài trên 2.500 token được chia phần 1.800 token, ghi chú từng phần rồi mới viết. Ghi chú bị cắt thì chia đôi phần đó và làm lại.
@@ -22,4 +22,4 @@ Trạng thái: chấp nhận, 29/12/2026. Chỉ macOS 26 trở lên.
 
 Lỗi hay gặp: tên riêng ("Mai" thành "May"), từ gần âm ("tầng" thành "tầm", "cổng quét" thành "cổng Web"). Có lúc biên bản ghi việc mà thiếu chủ đề, ví dụ "gia hạn 6 tháng" không nói hợp đồng nào.
 
-Chưa thử: cuộc họp thật nhiều người nói, giọng ba miền, phòng ồn, macOS 26. Chưa phân biệt được ai đang nói. Chưa ghi âm trực tiếp trong app.
+Chưa thử: cuộc họp thật nhiều người nói, giọng ba miền, phòng ồn, macOS 26. Chưa phân biệt được ai đang nói. Ghi âm trong app: xem [ADR 0010](0010-ghi-am-trong-app.md).
