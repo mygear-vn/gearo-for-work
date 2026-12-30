@@ -53,7 +53,7 @@ File này do `scripts/licenses.py` sinh ra, đừng sửa tay.
 
 `vendor/zed-xim-ctext`: mã của `xim-ctext` 0.5.1 (MIT, https://github.com/Riey/xim-rs), đổi tên để thay bản 0.3.0 có lỗi. Xem docs/adr/0003.
 
-## Thư viện Rust (833)
+## Thư viện Rust (836)
 
 | Tên | Phiên bản | Giấy phép | Nguồn |
 |---|---|---|---|
@@ -823,10 +823,13 @@ File này do `scripts/licenses.py` sinh ra, đừng sửa tay.
 | windows-strings | 0.4.2 | MIT OR Apache-2.0 | https://github.com/microsoft/windows-rs |
 | windows-strings | 0.5.1 | MIT OR Apache-2.0 | https://github.com/microsoft/windows-rs |
 | windows-sys | 0.101.0 | MIT OR Apache-2.0 | https://github.com/microsoft/windows-rs |
+| windows-sys | 0.48.0 | MIT OR Apache-2.0 | https://github.com/microsoft/windows-rs |
 | windows-sys | 0.61.2 | MIT OR Apache-2.0 | https://github.com/microsoft/windows-rs |
+| windows-targets | 0.48.5 | MIT OR Apache-2.0 | https://github.com/microsoft/windows-rs |
 | windows-targets | 0.52.6 | MIT OR Apache-2.0 | https://github.com/microsoft/windows-rs |
 | windows-threading | 0.1.0 | MIT OR Apache-2.0 | https://github.com/microsoft/windows-rs |
 | windows-threading | 0.2.1 | MIT OR Apache-2.0 | https://github.com/microsoft/windows-rs |
+| windows_x86_64_msvc | 0.48.5 | MIT OR Apache-2.0 | https://github.com/microsoft/windows-rs |
 | windows_x86_64_msvc | 0.52.6 | MIT OR Apache-2.0 | https://github.com/microsoft/windows-rs |
 | winnow | 0.7.15 | MIT | https://github.com/winnow-rs/winnow |
 | winnow | 1.0.5 | MIT | https://github.com/winnow-rs/winnow |
@@ -849,14 +852,14 @@ File này do `scripts/licenses.py` sinh ra, đừng sửa tay.
 | yeslogic-fontconfig-sys | 6.0.2 | MIT | https://github.com/yeslogic/fontconfig-rs |
 | yoke | 0.8.4 | Unicode-3.0 | https://github.com/unicode-org/icu4x |
 | yoke-derive | 0.8.4 | Unicode-3.0 | https://github.com/unicode-org/icu4x |
-| zbus | 5.19.1 | MIT | https://github.com/z-galaxy/zbus/ |
-| zbus | 6.9.0 | MIT | https://github.com/z-galaxy/zbus/ |
+| zbus | 5.19.2 | MIT | https://github.com/z-galaxy/zbus/ |
+| zbus | 6.11.0 | MIT | https://github.com/z-galaxy/zbus/ |
 | zbus-lockstep | 0.5.2 | MIT | https://github.com/luukvanderduim/zbus-lockstep |
 | zbus-lockstep-macros | 0.5.2 | MIT | https://github.com/luukvanderduim/zbus-lockstep |
-| zbus_macros | 5.19.1 | MIT | https://github.com/z-galaxy/zbus/ |
-| zbus_macros | 6.9.0 | MIT | https://github.com/z-galaxy/zbus/ |
+| zbus_macros | 5.19.2 | MIT | https://github.com/z-galaxy/zbus/ |
+| zbus_macros | 6.11.0 | MIT | https://github.com/z-galaxy/zbus/ |
 | zbus_names | 4.3.5 | MIT | https://github.com/z-galaxy/zbus/ |
-| zbus_utils | 6.2.0 | MIT | https://github.com/z-galaxy/zbus/ |
+| zbus_utils | 6.2.1 | MIT | https://github.com/z-galaxy/zbus/ |
 | zbus_xml | 5.2.1 | MIT | https://github.com/z-galaxy/zbus/ |
 | zcheapstr | 1.4.0 | MIT | https://github.com/z-galaxy/zcheapstr/ |
 | zed-font-kit | 0.14.1-zed | MIT OR Apache-2.0 | https://github.com/servo/font-kit |
@@ -880,13 +883,13 @@ File này do `scripts/licenses.py` sinh ra, đừng sửa tay.
 | zip | 9.10.1 | MIT | https://github.com/zip-rs/zip2 |
 | zlib-rs | 0.6.10 | Zlib | https://github.com/trifectatechfoundation/zlib-rs |
 | zmij | 1.0.23 | MIT | https://github.com/dtolnay/zmij |
-| zocket | 0.2.3 | MIT | https://github.com/z-galaxy/zocket |
+| zocket | 0.3.0 | MIT | https://github.com/z-galaxy/zocket |
 | zopfli | 0.8.4 | Apache-2.0 | https://github.com/zopfli-rs/zopfli |
-| zoter | 0.3.0 | MIT | https://github.com/z-galaxy/zoter |
-| zruntime | 0.2.5 | MIT | https://github.com/z-galaxy/zruntime |
+| zoter | 0.3.1 | MIT | https://github.com/z-galaxy/zoter |
+| zruntime | 0.3.1 | MIT | https://github.com/z-galaxy/zruntime |
 | zune-core | 0.5.6 | MIT OR Apache-2.0 OR Zlib | https://github.com/etemesi254/zune-image |
 | zune-inflate | 0.2.56 | MIT OR Apache-2.0 OR Zlib | https://github.com/etemesi254/zune-image/tree/dev/crates/zune-inflate |
 | zune-jpeg | 0.5.19 | MIT OR Apache-2.0 OR Zlib | https://github.com/etemesi254/zune-image/tree/dev/crates/zune-jpeg |
-| zvariant | 5.15.1 | MIT | https://github.com/z-galaxy/zbus/ |
+| zvariant | 5.15.2 | MIT | https://github.com/z-galaxy/zbus/ |
 | zvariant_derive | 5.15.1 | MIT | https://github.com/z-galaxy/zbus/ |
-| zvariant_utils | 4.2.0 | MIT | https://github.com/z-galaxy/zbus/ |
+| zvariant_utils | 4.2.1 | MIT | https://github.com/z-galaxy/zbus/ |
