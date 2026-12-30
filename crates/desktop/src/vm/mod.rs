@@ -84,8 +84,8 @@ impl Vm {
                 (self.sending, self.error) = (false, Some(error));
                 Change::Restore(text)
             }
-            // Giao diện Linux chưa có mục Tài liệu.
-            Event::Document { .. } => Change::Redraw,
+            // Giao diện Linux chưa có mục Tài liệu và Nhóm.
+            Event::Document { .. } | Event::Comparison { .. } | Event::Invite(_) => Change::Redraw,
             Event::Failed(e) => {
                 (self.sending, self.error) = (false, Some(e));
                 Change::Redraw
@@ -156,6 +156,7 @@ mod tests {
             sources: None,
             recording: None,
             steps: None,
+            rule: None,
         }
     }
 

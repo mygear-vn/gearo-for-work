@@ -1,6 +1,7 @@
 //! Đọc chữ từ tài liệu văn phòng rồi cắt thành đoạn để tìm kiếm.
 //! File tới từ bên ngoài nên hàm `read` chỉ được gọi trong tiến trình con có sandbox, xem `gfw_service::documents`.
 
+pub mod compare;
 mod office;
 pub mod write;
 
@@ -194,6 +195,24 @@ pub fn chunks(sections: &[Section]) -> Vec<Section> {
     out
 }
 
+/// Ghép các đoạn liền nhau lại thành chữ ban đầu, bỏ phần lặp mà `chunks` đã thêm.
+pub fn join<'a>(parts: impl IntoIterator<Item = (&'a str, &'a str)>) -> String {
+    let mut out = String::new();
+    let mut before = "";
+    for (place, text) in parts {
+        let same = !out.is_empty() && before == place;
+        let mut ends = text.char_indices().map(|(i, c)| i + c.len_utf8()).take(OVERLAP + 1).collect::<Vec<_>>();
+        ends.reverse();
+        let repeated = ends.into_iter().find(|n| same && out.ends_with(&text[..*n])).unwrap_or(0);
+        if repeated == 0 && !out.is_empty() {
+            out.push('\n');
+        }
+        out += &text[repeated..];
+        before = place;
+    }
+    out
+}
+
 /// Vị trí cắt, tính theo byte, không vượt quá `max` ký tự.
 fn cut(s: &str, max: usize) -> usize {
     let Some((limit, _)) = s.char_indices().nth(max) else { return s.len() };
@@ -240,6 +259,9 @@ mod tests {
             assert!(all.contains(&format!("từ{i}")), "mất từ{i}");
         }
         assert_eq!(c.last().unwrap(), &pages[1], "không gộp hai trang");
+        let whole = join(c.iter().map(|c| (if c.place == Place::Page(1) { "1" } else { "2" }, c.text.as_str())));
+        let words = |t: &str| t.split_whitespace().map(String::from).collect::<Vec<_>>();
+        assert_eq!(words(&whole), words(&format!("{text} Trang hai ngắn.")), "ghép lại phải đủ và không lặp");
         // Chữ dài không có khoảng trắng vẫn phải dừng.
         assert!(chunks(&[Section { place: Place::Line(1), text: "ữ".repeat(5000) }]).len() >= 5);
     }

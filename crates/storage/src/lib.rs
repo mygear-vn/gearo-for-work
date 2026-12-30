@@ -2,6 +2,9 @@
 //! Nhật ký không bao giờ chứa nội dung prompt hay câu trả lời.
 
 pub mod search;
+mod team;
+
+pub use team::{Member, Task, Template};
 
 use gfw_core::{Error, Result, Settings};
 use rusqlite::{Connection, OptionalExtension, Row, params};
@@ -55,6 +58,22 @@ ALTER TABLE messages ADD COLUMN sources TEXT;
 ",
     "ALTER TABLE messages ADD COLUMN recording TEXT;",
     "ALTER TABLE messages ADD COLUMN steps TEXT; ALTER TABLE workspaces ADD COLUMN folder TEXT;",
+    r"
+CREATE TABLE members(
+  id TEXT PRIMARY KEY, name TEXT NOT NULL, code_hash TEXT NOT NULL UNIQUE,
+  created_at INTEGER NOT NULL, seen_at INTEGER);
+ALTER TABLE conversations ADD COLUMN member_id TEXT REFERENCES members(id) ON DELETE CASCADE;
+CREATE INDEX conversations_by_member ON conversations(member_id, workspace_id);
+ALTER TABLE workspaces ADD COLUMN shared INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE messages ADD COLUMN rule TEXT;
+CREATE TABLE tasks(
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  workspace_id TEXT NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
+  title TEXT NOT NULL, assignee TEXT NOT NULL, due TEXT NOT NULL,
+  done INTEGER NOT NULL DEFAULT 0, author TEXT NOT NULL, created_at INTEGER NOT NULL);
+CREATE INDEX tasks_by_workspace ON tasks(workspace_id);
+CREATE TABLE templates(id TEXT PRIMARY KEY, name TEXT NOT NULL, body TEXT NOT NULL);
+",
 ];
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -125,6 +144,8 @@ pub struct Message {
     pub recording: Option<PathBuf>,
     /// Việc đã làm với file khi trả lời tin này.
     pub steps: Option<Steps>,
+    /// Cách làm đi kèm một công cụ văn phòng, đưa vào lời dặn của model khi trả lời tin này.
+    pub rule: Option<String>,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -200,6 +221,8 @@ pub struct Workspace {
     pub name: String,
     /// Thư mục đã giao cho trợ lý.
     pub folder: Option<PathBuf>,
+    /// Thành viên trong nhóm hỏi được tài liệu và xem việc của không gian này.
+    pub shared: bool,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -308,8 +331,9 @@ impl Storage {
     }
 
     pub fn workspaces(&self) -> Result<Vec<Workspace>> {
-        self.list("SELECT id,name,folder FROM workspaces ORDER BY created_at, rowid", [], |r| {
-            Ok(Workspace { id: r.get(0)?, name: r.get(1)?, folder: r.get::<_, Option<String>>(2)?.map(PathBuf::from) })
+        self.list("SELECT id,name,folder,shared FROM workspaces ORDER BY created_at, rowid", [], |r| {
+            let folder = r.get::<_, Option<String>>(2)?.map(PathBuf::from);
+            Ok(Workspace { id: r.get(0)?, name: r.get(1)?, folder, shared: r.get(3)? })
         })
     }
 
@@ -429,13 +453,22 @@ impl Storage {
 
     pub fn create_conversation(&self, workspace: &str, title: &str) -> Result<String> {
         let id = uuid::Uuid::new_v4().to_string();
-        self.exec("INSERT INTO conversations VALUES(?1,?2,?3,?4)", params![id, workspace, title, now()])?;
+        self.exec(
+            "INSERT INTO conversations(id,workspace_id,title,updated_at) VALUES(?1,?2,?3,?4)",
+            params![id, workspace, title, now()],
+        )?;
         Ok(id)
     }
 
+    pub fn rename_conversation(&self, id: &str, title: &str) -> Result<()> {
+        self.exec("UPDATE conversations SET title=?2 WHERE id=?1", [id, title]).map(drop)
+    }
+
+    /// Của chủ máy. Trò chuyện của thành viên không nằm trong danh sách này.
     pub fn conversations(&self, workspace: &str) -> Result<Vec<Conversation>> {
         self.list(
-            "SELECT id,title,updated_at FROM conversations WHERE workspace_id=?1 ORDER BY updated_at DESC, rowid DESC",
+            "SELECT id,title,updated_at FROM conversations WHERE workspace_id=?1 AND member_id IS NULL
+             ORDER BY updated_at DESC, rowid DESC",
             [workspace],
             |r| Ok(Conversation { id: r.get(0)?, title: r.get(1)?, updated_at: r.get(2)? }),
         )
@@ -453,7 +486,7 @@ impl Storage {
 
     pub fn messages(&self, conversation: &str) -> Result<Vec<Message>> {
         self.list(
-            "SELECT seq,role,content,status,model,tokens,tokens_per_sec,first_token_ms,sources,recording,steps FROM messages
+            "SELECT seq,role,content,status,model,tokens,tokens_per_sec,first_token_ms,sources,recording,steps,rule FROM messages
              WHERE conversation_id=?1 AND superseded=0 ORDER BY seq",
             [conversation],
             |r| {
@@ -473,6 +506,7 @@ impl Storage {
                     sources: r.get::<_, Option<String>>(8)?.and_then(|s| serde_json::from_str(&s).ok()),
                     recording: r.get::<_, Option<String>>(9)?.map(PathBuf::from),
                     steps: r.get::<_, Option<String>>(10)?.and_then(|s| serde_json::from_str(&s).ok()),
+                    rule: r.get(11)?,
                 })
             },
         )
@@ -534,6 +568,10 @@ impl Storage {
 
     pub fn set_recording(&self, message: i64, path: &Path) -> Result<()> {
         self.exec("UPDATE messages SET recording=?2 WHERE seq=?1", params![message, path.to_str()]).map(drop)
+    }
+
+    pub fn set_rule(&self, message: i64, rule: &str) -> Result<()> {
+        self.exec("UPDATE messages SET rule=?2 WHERE seq=?1", params![message, rule]).map(drop)
     }
 
     /// Ẩn một tin nhắn và mọi tin sau nó. Dữ liệu cũ vẫn còn trong cơ sở dữ liệu.

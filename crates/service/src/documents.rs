@@ -296,14 +296,16 @@ impl Inner {
     }
 
     /// Các đoạn trích cho câu hỏi cuối, vừa trong nửa ngữ cảnh. `None` nếu không hỏi tài liệu.
+    /// `always`: hỏi cả khi chủ máy đang tắt công tắc tài liệu cho riêng mình.
     pub(crate) async fn passages(
         &self,
         server: &LlamaServer,
         conversation: &str,
         upto: i64,
+        always: bool,
     ) -> Result<Option<Vec<Passage>>> {
         let workspace = self.storage.workspace_of(conversation)?;
-        if !lock(&self.settings).use_documents || self.storage.documents(&workspace)?.is_empty() {
+        if !(always || lock(&self.settings).use_documents) || self.storage.documents(&workspace)?.is_empty() {
             return Ok(None);
         }
         let asked = self.storage.messages(conversation)?;

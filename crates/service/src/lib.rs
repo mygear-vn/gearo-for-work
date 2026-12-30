@@ -8,16 +8,23 @@ mod files;
 mod generate;
 pub mod guard;
 mod minutes;
+mod office;
+mod queue;
 mod scan;
+mod team;
 pub mod text;
+pub mod tools;
 
 pub use gfw_core as core;
+pub use gfw_documents::{compare, write::tables};
 pub use gfw_models as models;
 pub use gfw_security::sandbox::Isolation;
 pub use gfw_storage::{
-    AuditEntry, Conversation, Document, Message, Metrics, ModelRecord, Passage, Problem, Role, Status, Step, StepKind,
-    StepState, Workspace,
+    AuditEntry, Conversation, Document, Member, Message, Metrics, ModelRecord, Passage, Problem, Role, Status, Step,
+    StepKind, StepState, Task, Template, Workspace,
 };
+pub use queue::Waiting;
+pub use team::{Route, Team, TeamPhase};
 
 use gfw_core::{Error, Paths, Result, Settings};
 use gfw_inference::llama::{self, LlamaServer};
@@ -69,6 +76,8 @@ pub struct Transfer {
 pub struct Generation {
     pub conversation: String,
     pub message_id: i64,
+    /// Thành viên đã hỏi; `None` là chủ máy.
+    pub member: Option<Member>,
     pub text: String,
     pub thinking: bool,
     /// Số tin nhắn cũ không còn vừa ngữ cảnh.
@@ -86,6 +95,9 @@ pub struct Live {
     pub memory_used: u64,
     pub memory_total: u64,
     pub generation: Option<Generation>,
+    /// Các câu hỏi chờ tới lượt.
+    pub waiting: Vec<Waiting>,
+    pub team: Team,
     pub transfers: HashMap<String, Transfer>,
     pub importing: bool,
     /// Model ứng dụng khác đã tải về máy, chưa có trong danh sách của Gearo.
@@ -112,7 +124,12 @@ struct Inner {
     engine: tokio::sync::Mutex<Option<LlamaServer>>,
     guard: Mutex<Option<guard::Guard>>,
     transfers: Mutex<HashMap<String, CancellationToken>>,
-    generation: Mutex<CancellationToken>,
+    queue: Mutex<queue::Queue>,
+    /// Đang mở cho nhóm; hủy là đóng máy chủ và đường nối.
+    team: Mutex<Option<CancellationToken>>,
+    /// Lý do câu trả lời gần nhất của một thành viên không thành.
+    failures: Mutex<HashMap<String, Arc<Error>>>,
+    handle: tokio::runtime::Handle,
     /// Tin đang chờ người dùng duyệt thay đổi file.
     decision: Mutex<Option<(i64, tokio::sync::oneshot::Sender<Vec<usize>>)>>,
     /// Dừng việc đọc tài liệu đang chạy.
@@ -318,6 +335,7 @@ impl Service {
         if !workspaces.iter().any(|w| w.id == settings.workspace) {
             settings.workspace = workspaces.first().map(|w| w.id.clone()).unwrap_or_default();
         }
+        let runtime = tokio::runtime::Builder::new_multi_thread().worker_threads(2).enable_all().build()?;
         let inner = Arc::new(Inner {
             gate: NetGate::new(settings.offline_lock),
             settings: Mutex::new(settings),
@@ -325,7 +343,10 @@ impl Service {
             engine: tokio::sync::Mutex::new(None),
             guard: Mutex::default(),
             transfers: Mutex::default(),
-            generation: Mutex::default(),
+            queue: Mutex::default(),
+            team: Mutex::default(),
+            failures: Mutex::default(),
+            handle: runtime.handle().clone(),
             decision: Mutex::default(),
             reading: Mutex::default(),
             scanning: tokio::sync::Mutex::default(),
@@ -353,7 +374,6 @@ impl Service {
             }
         }
 
-        let runtime = tokio::runtime::Builder::new_multi_thread().worker_threads(2).enable_all().build()?;
         runtime.spawn(inner.clone().monitor());
         let service = Self { inner, runtime: Some(runtime) };
         service.find_models();
@@ -388,6 +408,9 @@ impl Service {
         let (before, after) = self.inner.update_settings(change)?;
         self.inner.gate.set_offline(after.offline_lock);
         if before.offline_lock != after.offline_lock {
+            if after.offline_lock {
+                self.close_team();
+            }
             self.inner.audit("network.offline_lock", if after.offline_lock { "on" } else { "off" });
         }
         if before.models_dir != after.models_dir {
@@ -446,10 +469,7 @@ impl Service {
         let (Some(gone), Some(next)) = (all.iter().find(|w| w.id == id), all.iter().find(|w| w.id != id)) else {
             return Ok(());
         };
-        let answering = self.live().generation.map(|g| g.conversation);
-        if answering.is_some_and(|c| self.inner.storage.workspace_of(&c).is_ok_and(|w| w == id)) {
-            self.stop();
-        }
+        self.inner.stop_where(|c, _| self.inner.storage.workspace_of(c).is_ok_and(|w| w == id));
         self.inner.storage.delete_workspace(id)?;
         self.inner.audit("workspace.deleted", &gone.name);
         let open = self.settings().workspace;
@@ -467,9 +487,7 @@ impl Service {
     }
 
     pub fn delete_conversation(&self, id: &str) -> Result<()> {
-        if lock(&self.inner.live).generation.as_ref().is_some_and(|g| g.conversation == id) {
-            self.stop();
-        }
+        self.inner.stop_where(|c, _| c == id);
         self.inner.storage.delete_conversation(id)?;
         self.inner.audit("conversation.deleted", id);
         self.inner.live(|l| l.revision += 1);
@@ -698,7 +716,7 @@ impl Service {
 
     /// Tắt engine để trả lại bộ nhớ.
     pub fn unload(&self) {
-        self.stop();
+        self.stop_all();
         self.spawn(|s| async move { s.unload().await });
     }
 
@@ -717,19 +735,30 @@ impl Service {
         Ok(id)
     }
 
-    /// Mở cuộc trò chuyện mới và viết biên bản từ một bản ghi âm trong kho tài liệu.
-    pub fn write_minutes(&self, document: &str) -> Result<String> {
+    /// Mở cuộc trò chuyện mới rồi đọc cả một tài liệu: biên bản cho bản ghi âm, tóm tắt cho các loại khác.
+    pub fn digest(&self, document: &str) -> Result<String> {
         let model = self.ready_to_generate()?;
         let (lang, workspace) = (self.settings().lang, self.settings().workspace);
         let doc = self.document(document)?;
-        let id = self.inner.storage.create_conversation(
-            &workspace,
-            &title_from(&format!("{}{}", lang.pick("Biên bản: ", "Minutes: "), doc.name)),
-        )?;
-        let text = lang.pick(
-            format!("Viết biên bản cuộc họp từ bản ghi âm {}.", doc.name),
-            format!("Write the minutes of the meeting recorded in {}, in Vietnamese.", doc.name),
-        );
+        let name = &doc.name;
+        let (title, text) = if documents::is_recording(&doc.path) {
+            (
+                lang.pick(format!("Biên bản: {name}"), format!("Minutes: {name}")),
+                lang.pick(
+                    format!("Viết biên bản cuộc họp từ bản ghi âm {name}."),
+                    format!("Write the minutes of the meeting recorded in {name}, in Vietnamese."),
+                ),
+            )
+        } else {
+            if doc.chunks > minutes::MAX_PARTS {
+                return Err(Error::SummaryTooLong);
+            }
+            (
+                lang.pick(format!("Tóm tắt: {name}"), format!("Summary: {name}")),
+                lang.pick(format!("Tóm tắt tài liệu {name}."), format!("Summarise the document {name}, in English.")),
+            )
+        };
+        let id = self.inner.storage.create_conversation(&workspace, &title_from(&title))?;
         let message = self.inner.storage.add_message(&id, Role::User, &text, Status::Done, None)?;
         self.inner.storage.set_recording(message, &doc.path)?;
         self.generate(&id, model)?;
@@ -738,7 +767,16 @@ impl Service {
 
     fn document(&self, id: &str) -> Result<Document> {
         let docs = self.inner.storage.documents(&self.settings().workspace)?;
-        docs.into_iter().find(|d| d.id == id).ok_or(Error::RecordingGone)
+        docs.into_iter().find(|d| d.id == id).ok_or(Error::DocumentGone)
+    }
+
+    pub fn rename_conversation(&self, id: &str, title: &str) -> Result<()> {
+        let title = title.trim();
+        if !title.is_empty() {
+            self.inner.storage.rename_conversation(id, &title_from(title))?;
+            self.inner.live(|l| l.revision += 1);
+        }
+        Ok(())
     }
 
     /// Chữ đã đọc được của một tài liệu.
@@ -752,11 +790,15 @@ impl Service {
         let model = self.ready_to_generate()?;
         self.nothing_to_undo(conversation, message_id)?;
         // Sửa lời yêu cầu biên bản thì vẫn là biên bản của bản ghi đó.
-        let recording = self.messages(conversation)?.into_iter().find(|m| m.id == message_id).and_then(|m| m.recording);
+        let before = self.messages(conversation)?.into_iter().find(|m| m.id == message_id);
+        let (recording, rule) = before.map_or((None, None), |m| (m.recording, m.rule));
         self.inner.storage.supersede_from(conversation, message_id)?;
         let id = self.inner.storage.add_message(conversation, Role::User, text.trim(), Status::Done, None)?;
         if let Some(path) = recording {
             self.inner.storage.set_recording(id, &path)?;
+        }
+        if let Some(rule) = rule {
+            self.inner.storage.set_rule(id, &rule)?;
         }
         self.generate(conversation, model)
     }
@@ -771,13 +813,9 @@ impl Service {
         self.generate(conversation, model)
     }
 
-    pub fn stop(&self) {
-        lock(&self.inner.generation).cancel();
-    }
-
     fn ready_to_generate(&self) -> Result<ModelRecord> {
-        if self.live().generation.is_some() {
-            return Err(Error::Engine("busy".into()));
+        if self.inner.has_job(None) {
+            return Err(Error::Busy);
         }
         if !self.engine_installed() {
             return Err(Error::EngineMissing);
@@ -786,26 +824,7 @@ impl Service {
     }
 
     fn generate(&self, conversation: &str, model: ModelRecord) -> Result<()> {
-        let message_id =
-            self.inner.storage.add_message(conversation, Role::Assistant, "", Status::Streaming, Some(&model.name))?;
-        let cancel = CancellationToken::new();
-        *lock(&self.inner.generation) = cancel.clone();
-        self.inner.live(|l| {
-            l.error = None;
-            l.revision += 1;
-            l.generation = Some(Generation {
-                conversation: conversation.into(),
-                message_id,
-                text: String::new(),
-                thinking: false,
-                dropped: 0,
-                part: None,
-                first_token: None,
-            });
-        });
-        let conversation = conversation.to_string();
-        self.spawn(|s| async move { s.run_generation(&conversation, message_id, &model, cancel).await });
-        Ok(())
+        self.inner.enqueue(conversation, model, None)
     }
 }
 
@@ -892,7 +911,8 @@ impl Inner {
 
 impl Drop for Service {
     fn drop(&mut self) {
-        self.stop();
+        self.stop_all();
+        self.close_team();
         for c in lock(&self.inner.transfers).values() {
             c.cancel();
         }

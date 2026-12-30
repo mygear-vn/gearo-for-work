@@ -3,12 +3,16 @@
 
 use gfw_core::{Lang, Settings, bytes, ram};
 use gfw_service::bus::{Event, Status};
+use gfw_service::compare::Difference;
 use gfw_service::documents::{cites, is_recording, place_text};
 use gfw_service::models::hardware::Hardware;
 use gfw_service::models::select::{Fit, fit, fit_file};
 use gfw_service::models::{Source, catalog};
+use gfw_service::tables;
 use gfw_service::text::{backend_note, engine_text, fit_note, machine, problem_text};
+use gfw_service::tools;
 use gfw_service::{Engine, Message, ModelRecord, Passage, Phase, Role, Status as Saved, StepState, Transfer};
+use gfw_service::{Route, Team, TeamPhase};
 use serde_json::{Value, json};
 
 /// Nhớ những gì cần để diễn đạt sự kiện sau.
@@ -29,6 +33,7 @@ impl View {
                 let status = self.status.as_deref().map(|st| status(st, s));
                 json!({
                     "type": "settings",
+                    "tools": tools::TOOLS.iter().map(|t| t.describe(s.lang)).collect::<Vec<_>>(),
                     "lang": s.lang, "theme": s.theme, "uiScale": s.ui_scale,
                     "offlineLock": s.offline_lock, "contextTokens": s.context_tokens, "thinking": s.thinking,
                     "activeModel": s.active_model, "workspace": s.workspace, "useDocuments": s.use_documents,
@@ -40,16 +45,30 @@ impl View {
                 self.status = Some(st);
                 v
             }
-            Event::Library { workspaces, documents, conversations, models } => json!({
+            Event::Library { workspaces, documents, conversations, models, tasks, templates, members } => json!({
                 "type": "library",
-                "workspaces": workspaces.iter().map(|w| json!({"id": w.id, "name": w.name, "folder": w.folder})).collect::<Vec<_>>(),
+                "workspaces": workspaces.iter().map(|w| json!({
+                    "id": w.id, "name": w.name, "folder": w.folder, "shared": w.shared,
+                })).collect::<Vec<_>>(),
                 "documents": documents.iter().map(|d| json!({
                     "id": d.id, "name": d.name, "path": d.path, "chunks": d.chunks, "size": bytes(d.size),
                     "recording": is_recording(&d.path),
                 })).collect::<Vec<_>>(),
                 "conversations": conversations.iter().map(|c| json!({"id": c.id, "title": c.title})).collect::<Vec<_>>(),
                 "models": models.iter().map(|m| installed(m, lang)).collect::<Vec<_>>(),
+                "tasks": tasks.iter().map(|t| json!({
+                    "id": t.id, "title": t.title, "assignee": t.assignee, "due": t.due, "done": t.done, "author": t.author,
+                })).collect::<Vec<_>>(),
+                "templates": templates.iter().map(|t| json!({
+                    "id": t.id, "name": t.name, "body": t.body, "blanks": tools::blanks(&t.body),
+                })).collect::<Vec<_>>(),
+                "members": members.iter().map(|m| json!({"id": m.id, "name": m.name, "seen": m.seen})).collect::<Vec<_>>(),
             }),
+            Event::Comparison { pair, old_name, new_name, found } => json!({
+                "type": "comparison", "old": pair.old, "new": pair.new, "oldName": old_name, "newName": new_name,
+                "same": found.same, "differences": found.differences.iter().map(difference).collect::<Vec<_>>(),
+            }),
+            Event::Invite(i) => json!({"type": "invite", "name": i.name, "code": i.code}),
             Event::Conversation { id, messages } => json!({
                 "type": "conversation", "id": id, "messages": messages.iter().map(|m| message(m, lang)).collect::<Vec<_>>(),
             }),
@@ -70,6 +89,15 @@ impl View {
                 "entries": log.iter().map(|e| json!({"at": e.at, "action": e.action, "detail": e.detail})).collect::<Vec<_>>(),
             }),
         }
+    }
+}
+
+/// `old` và `new` là các mẩu `[chữ, có đổi không]`; thiếu một bên nghĩa là câu chỉ có ở bên kia.
+fn difference(d: &Difference) -> Value {
+    match d {
+        Difference::Removed(t) => json!({"old": [[t, true]], "new": null}),
+        Difference::Added(t) => json!({"old": null, "new": [[t, true]]}),
+        Difference::Changed { old, new } => json!({"old": old, "new": new}),
     }
 }
 
@@ -119,6 +147,9 @@ fn message(m: &Message, lang: Lang) -> Value {
         "model": m.model,
         "sources": sources,
         "steps": steps,
+        "tool": m.rule.is_some(),
+        "hasTable": m.role == Role::Assistant && !tables(&m.content).is_empty(),
+        "hasTasks": m.role == Role::Assistant && !tools::tasks_in(&m.content).is_empty(),
         "tokens": m.metrics.map(|x| x.tokens),
         "tokensPerSec": m.metrics.map(|x| x.tokens_per_sec),
     })
@@ -141,6 +172,19 @@ fn transfer(t: &Transfer, lang: Lang) -> Value {
     };
     let fraction = if t.total == 0 { 0.0 } else { t.done as f64 / t.total as f64 };
     json!({"state": state, "text": text, "fraction": fraction})
+}
+
+fn team(t: &Team, lang: Lang) -> Value {
+    let (state, url, error) = match &t.phase {
+        TeamPhase::Off => ("off", None, None),
+        TeamPhase::Starting => ("starting", None, None),
+        TeamPhase::Ready(url) => ("ready", Some(url), None),
+        TeamPhase::Failed(e) => ("failed", None, Some(e.message(lang))),
+    };
+    json!({
+        "state": state, "url": url, "error": error, "route": t.route.map(Route::name),
+        "available": t.available.iter().map(|r| r.name()).collect::<Vec<_>>(),
+    })
 }
 
 fn status(s: &Status, settings: &Settings) -> Value {
@@ -206,7 +250,7 @@ fn status(s: &Status, settings: &Settings) -> Value {
         "importing": s.importing, "reading": s.reading, "readingPage": s.reading_page.map(|(done, total)| json!([done, total])),
         "readingTime": s.reading_time.map(|(done, total)| json!([done, total])),
         "writingPart": s.writing_part.map(|(n, total)| json!([n, total])),
-        "generating": s.generating, "modelsDir": s.models_dir,
+        "generating": s.generating, "serving": s.serving, "queued": s.queued, "team": team(&s.team, lang), "modelsDir": s.models_dir,
     })
 }
 

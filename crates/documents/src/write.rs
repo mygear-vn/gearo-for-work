@@ -267,6 +267,26 @@ pub fn rows(text: &str) -> Vec<Vec<String>> {
     lines.into_iter().map(|l| csv(l, separator)).collect()
 }
 
+/// Từng bảng Markdown trong chữ, gồm cả dòng tên cột.
+pub fn tables(text: &str) -> Vec<Vec<Vec<String>>> {
+    let (mut out, mut open) = (vec![], false);
+    for line in text.lines() {
+        let row = cells(line);
+        if let Some(row) = &row
+            && !is_ruler(row)
+        {
+            if !open {
+                out.push(vec![]);
+            }
+            if let Some(t) = out.last_mut() {
+                t.push(row.clone());
+            }
+        }
+        open = row.is_some();
+    }
+    out
+}
+
 /// Chỉ nhận số viết liền. Mã "0001234", số điện thoại và "60.000.000" giữ nguyên là chữ để không bị hiểu sai.
 fn number(cell: &str) -> Option<f64> {
     let digits = cell.strip_prefix('-').unwrap_or(cell);
@@ -293,7 +313,10 @@ fn column(mut n: usize) -> String {
 
 /// Bảng tính một trang. Dòng đầu là tên cột. Không ghi công thức nào: chữ bắt đầu bằng "=" vẫn chỉ là chữ.
 pub fn xlsx(text: &str) -> Result<Vec<u8>> {
-    let rows = rows(text);
+    sheet(&rows(text))
+}
+
+pub fn sheet(rows: &[Vec<String>]) -> Result<Vec<u8>> {
     let columns = rows.iter().map(Vec::len).max().unwrap_or_default();
     if columns == 0 {
         return Err(Error::DocumentHasNoText);

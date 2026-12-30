@@ -39,9 +39,15 @@ impl Inner {
             Err(e) => (Status::Interrupted, None, Some(e)),
         };
         let saved = self.storage.update_message(message_id, &text, status, metrics);
-        let error = error.or(saved.err());
+        let mut error = error.or(saved.err());
         if let Some(e) = &error {
             self.audit("generation.failed", &e.to_string());
+        }
+        // Lỗi của thành viên chỉ thành viên đó thấy, không hiện lên màn hình của chủ máy.
+        if lock(&self.live).generation.as_ref().is_some_and(|g| g.member.is_some())
+            && let Some(e) = error.take()
+        {
+            lock(&self.failures).insert(conversation.into(), Arc::new(e));
         }
         // Hủy khi đang nạp model: future bị bỏ nên engine đã tắt, trạng thái phải theo kịp.
         let loaded = self.engine.try_lock().is_ok_and(|g| g.is_some());
@@ -101,22 +107,32 @@ impl Inner {
         message_id: i64,
         thinking: bool,
     ) -> Result<Outcome> {
-        let asked = self.storage.messages(conversation)?.into_iter().rfind(|m| m.id < message_id);
+        let mut history = self.storage.messages(conversation)?;
+        history.retain(|m| m.id < message_id);
+        // Câu nói thêm sau một công cụ ("ngắn hơn nữa") vẫn là việc đó, không phải câu hỏi về tài liệu.
+        let rule = history.iter().rev().find_map(|m| m.rule.clone());
+        let asked = history.pop();
+        let member = self.storage.member_of(conversation)?;
         let minutes = asked.and_then(|m| Some((m.recording?, m.content)));
         let workspace = self.storage.workspace_of(conversation)?;
         let folder = self.storage.workspaces()?.into_iter().find(|w| w.id == workspace).and_then(|w| w.folder);
+        // Thành viên trong nhóm không bao giờ chạm được vào thư mục trên máy chủ.
+        let folder = folder.filter(|_| member.is_none() && rule.is_none());
         let (turns, used, dropped) = if let Some((recording, request)) = minutes {
             let (turns, used) = self.minutes(server, conversation, message_id, &recording, &request).await?;
             (turns, used, 0)
         } else if let Some(folder) = folder {
             return self.work_in_folder(server, conversation, message_id, &folder, thinking).await;
         } else {
-            let passages = self.passages(server, conversation, message_id).await?;
+            let passages = match rule {
+                Some(_) => None,
+                None => self.passages(server, conversation, message_id, member.is_some()).await?,
+            };
             if let Some(p) = &passages {
                 self.storage.set_sources(message_id, p)?;
                 self.live(|l| l.revision += 1);
             }
-            self.fit_context(server, conversation, message_id, passages.as_deref()).await?
+            self.fit_context(server, conversation, message_id, passages.as_deref(), rule.as_deref()).await?
         };
         self.live(|l| {
             if let Some(g) = &mut l.generation {
@@ -200,11 +216,13 @@ impl Inner {
         conversation: &str,
         upto: i64,
         passages: Option<&[Passage]>,
+        rule: Option<&str>,
     ) -> Result<(Vec<Turn>, usize, usize)> {
         let history: Vec<_> =
             self.storage.messages(conversation)?.into_iter().filter(|m| m.id < upto && !m.content.is_empty()).collect();
         let limit = server.context - (server.context / 4).min(1024);
-        let system = if passages.is_some() { format!("{SYSTEM}\n\n{RULES}") } else { SYSTEM.to_string() };
+        let extra = rule.or(passages.map(|_| RULES));
+        let system = extra.map_or_else(|| SYSTEM.to_string(), |e| format!("{SYSTEM}\n\n{e}"));
         let mut used = server.count_tokens(&system).await? + TURN_OVERHEAD;
         let mut turns = Vec::new();
         for (i, m) in history.iter().rev().enumerate() {

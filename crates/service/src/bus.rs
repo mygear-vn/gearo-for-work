@@ -5,12 +5,16 @@
 //! - SQLite chỉ chạy trên hai luồng ở đây, không bao giờ trên luồng giao diện.
 //! - Dừng trả lời không qua hàng đợi nên có tác dụng ngay cả khi hàng đợi đầy.
 
-use crate::{Engine, Inner, Phase, Service, Transfer, lock};
+use crate::team::Invite;
+use crate::{Engine, Inner, Phase, Route, Service, Team, Transfer, lock};
 use gfw_core::{Error, Lang, Paths, Result, Settings, ThemeChoice};
+use gfw_documents::compare::Comparison;
 use gfw_models::catalog;
 use gfw_models::hardware::Hardware;
 use gfw_models::local::Found;
-use gfw_storage::{AuditEntry, Conversation, Document, Message, ModelRecord, Passage, Workspace};
+use gfw_storage::{
+    AuditEntry, Conversation, Document, Member, Message, ModelRecord, Passage, Task, Template, Workspace,
+};
 use serde::Deserialize;
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -58,6 +62,67 @@ pub enum Command {
         path: PathBuf,
     },
     DeleteConversation(String),
+    RenameConversation {
+        id: String,
+        title: String,
+    },
+    /// Lưu cả cuộc trò chuyện thành file Word.
+    SaveConversation {
+        id: String,
+        path: PathBuf,
+    },
+    /// Chạy một công cụ văn phòng với các ô đã điền, trong cuộc trò chuyện mới.
+    RunTool {
+        id: String,
+        values: HashMap<String, String>,
+    },
+    RunTemplate {
+        id: String,
+        values: HashMap<String, String>,
+    },
+    /// `id` trống là tạo mẫu mới.
+    SaveTemplate {
+        id: Option<String>,
+        name: String,
+        body: String,
+    },
+    DeleteTemplate(String),
+    AddTask {
+        title: String,
+        assignee: String,
+        due: String,
+    },
+    SetTaskDone {
+        id: i64,
+        done: bool,
+    },
+    DeleteTask(i64),
+    /// Thêm các việc trong bảng của một câu trả lời.
+    TakeTasks {
+        conversation: String,
+        message: i64,
+    },
+    /// Lưu danh sách việc thành file Excel.
+    SaveTasks(PathBuf),
+    Compare(Pair),
+    /// Nhờ model giải thích các chỗ khác, trong cuộc trò chuyện mới.
+    ExplainComparison(Pair),
+    SaveComparison {
+        old: String,
+        new: String,
+        path: PathBuf,
+    },
+    /// Mở cho nhóm qua một đường nối; `None` là đóng.
+    OpenTeam(Option<Route>),
+    /// Xem lại Tailscale và cloudflared đã cài chưa.
+    FindLinks,
+    AddMember(String),
+    RenewCode(String),
+    DeleteMember(String),
+    ShareWorkspace {
+        id: String,
+        on: bool,
+    },
     Download(String),
     PauseDownload(String),
     DiscardDownload(String),
@@ -86,7 +151,7 @@ pub enum Command {
     /// Bỏ các file chưa đọc xong. File đã đọc vẫn còn.
     StopReading,
     DeleteDocument(String),
-    /// Viết biên bản từ một bản ghi âm, trong cuộc trò chuyện mới.
+    /// Đọc trọn một tài liệu trong cuộc trò chuyện mới: biên bản cho bản ghi âm, tóm tắt cho loại khác.
     WriteMinutes(String),
     /// Lấy chữ đã đọc được của một tài liệu.
     ReadDocument(String),
@@ -97,6 +162,13 @@ pub enum Command {
     },
     SelectWorkspace(String),
     DeleteWorkspace(String),
+}
+
+/// Id của hai tài liệu cần so.
+#[derive(Clone, Debug, PartialEq, Deserialize)]
+pub struct Pair {
+    pub old: String,
+    pub new: String,
 }
 
 impl Command {
@@ -117,10 +189,30 @@ impl Command {
             | Self::ChooseFolder(_)
             | Self::Undo(_)
             | Self::SaveAnswer { .. }
+            | Self::RenameConversation { .. }
+            | Self::SaveConversation { .. }
+            | Self::SaveTemplate { .. }
+            | Self::DeleteTemplate(_)
+            | Self::AddTask { .. }
+            | Self::SetTaskDone { .. }
+            | Self::DeleteTask(_)
+            | Self::TakeTasks { .. }
+            | Self::SaveTasks(_)
+            | Self::SaveComparison { .. }
+            | Self::RenewCode(_)
+            | Self::DeleteMember(_)
+            | Self::ShareWorkspace { .. }
             | Self::DeleteWorkspace(_) => true,
             Self::OpenConversation(_)
             | Self::Send { .. }
             | Self::EditAndResend { .. }
+            | Self::RunTool { .. }
+            | Self::RunTemplate { .. }
+            | Self::Compare(_)
+            | Self::ExplainComparison(_)
+            | Self::OpenTeam(_)
+            | Self::FindLinks
+            | Self::AddMember(_)
             | Self::Regenerate(_)
             | Self::Decide { .. }
             | Self::Download(_)
@@ -162,6 +254,9 @@ pub enum Event {
         documents: Vec<Document>,
         conversations: Vec<Conversation>,
         models: Vec<ModelRecord>,
+        tasks: Vec<Task>,
+        templates: Vec<Template>,
+        members: Vec<Member>,
     },
     /// Toàn bộ cuộc trò chuyện đang mở. Tin đang viết đã gồm phần chữ tới lúc này.
     Conversation {
@@ -186,6 +281,15 @@ pub enum Event {
         name: String,
         parts: Vec<Passage>,
     },
+    /// Kết quả so hai tài liệu.
+    Comparison {
+        pair: Pair,
+        old_name: String,
+        new_name: String,
+        found: Comparison,
+    },
+    /// Mã vào của một thành viên, chỉ gửi một lần này.
+    Invite(Invite),
     Failed(Arc<Error>),
     Audit(Vec<AuditEntry>),
     /// Không mở được dữ liệu, ứng dụng không chạy tiếp được.
@@ -220,8 +324,13 @@ pub struct Status {
     /// Model đã có nhưng thiếu phần tăng tốc.
     pub unboosted: Vec<String>,
     pub models_dir: PathBuf,
-    /// Cuộc trò chuyện đang được trả lời.
+    /// Cuộc trò chuyện của chủ máy đang được trả lời hoặc đang chờ tới lượt.
     pub generating: Option<String>,
+    /// Thành viên đang được trả lời.
+    pub serving: Option<String>,
+    /// Số thành viên đang chờ.
+    pub queued: usize,
+    pub team: Team,
 }
 
 #[derive(Default)]
@@ -292,7 +401,7 @@ impl Client {
 
     pub fn stop(&self) {
         if let Some(inner) = self.shared.inner.get().and_then(Weak::upgrade) {
-            lock(&inner.generation).cancel();
+            inner.stop_own();
         }
     }
 
@@ -381,6 +490,40 @@ fn run(service: &Service, s: &Shared, events: &mpsc::Sender<Event>, command: Com
             drop(open);
             service.delete_conversation(&id)
         }
+        Command::RenameConversation { id, title } => service.rename_conversation(&id, &title),
+        Command::SaveConversation { id, path } => service.save_conversation(&id, &path),
+        Command::RunTool { id, values } => service.run_tool(&id, &values).map(|c| *lock(&s.open) = Some(c)),
+        Command::RunTemplate { id, values } => service.run_template(&id, &values).map(|c| *lock(&s.open) = Some(c)),
+        Command::SaveTemplate { id, name, body } => service.save_template(id.as_deref(), &name, &body),
+        Command::DeleteTemplate(id) => service.delete_template(&id),
+        Command::AddTask { title, assignee, due } => service.add_task(&title, &assignee, &due),
+        Command::SetTaskDone { id, done } => service.set_task_done(id, done),
+        Command::DeleteTask(id) => service.delete_task(id),
+        Command::TakeTasks { conversation, message } => service.take_tasks(&conversation, message),
+        Command::SaveTasks(path) => service.save_tasks(&path),
+        Command::Compare(pair) => match service.compare(&pair.old, &pair.new) {
+            Ok((old_name, new_name, found)) => {
+                return s.deliver(events, Event::Comparison { pair, old_name, new_name, found });
+            }
+            Err(e) => Err(e),
+        },
+        Command::ExplainComparison(p) => service.explain_comparison(&p.old, &p.new).map(|c| *lock(&s.open) = Some(c)),
+        Command::SaveComparison { old, new, path } => service.save_comparison(&old, &new, &path),
+        Command::OpenTeam(route) => service.open_team(route),
+        Command::FindLinks => {
+            service.find_links();
+            Ok(())
+        }
+        Command::AddMember(name) => match service.add_member(&name) {
+            Ok(invite) => return s.deliver(events, Event::Invite(invite)),
+            Err(e) => Err(e),
+        },
+        Command::RenewCode(id) => match service.renew_code(&id) {
+            Ok(invite) => return s.deliver(events, Event::Invite(invite)),
+            Err(e) => Err(e),
+        },
+        Command::DeleteMember(id) => service.delete_member(&id),
+        Command::ShareWorkspace { id, on } => service.share_workspace(&id, on),
         Command::Download(id) => {
             service.download(&id);
             Ok(())
@@ -431,7 +574,7 @@ fn run(service: &Service, s: &Shared, events: &mpsc::Sender<Event>, command: Com
             Ok(())
         }
         Command::DeleteDocument(id) => service.delete_document(&id),
-        Command::WriteMinutes(id) => service.write_minutes(&id).map(|c| *lock(&s.open) = Some(c)),
+        Command::WriteMinutes(id) => service.digest(&id).map(|c| *lock(&s.open) = Some(c)),
         Command::ReadDocument(id) => match service.document_text(&id) {
             Ok((name, parts)) => return s.deliver(events, Event::Document { id, name, parts }),
             Err(e) => Err(e),
@@ -520,7 +663,13 @@ impl Pump {
             recommended: recommended.map(|m| m.id.clone()),
             unboosted: inner.unboosted(),
             models_dir: inner.models_dir(),
-            generating: live.generation.as_ref().map(|g| g.conversation.clone()),
+            generating: {
+                let own = live.generation.as_ref().filter(|g| g.member.is_none()).map(|g| &g.conversation);
+                own.or_else(|| live.waiting.iter().find(|w| w.member.is_none()).map(|w| &w.conversation)).cloned()
+            },
+            serving: live.generation.as_ref().and_then(|g| g.member.as_ref()).map(|m| m.name.clone()),
+            queued: live.waiting.iter().filter(|w| w.member.is_some()).count(),
+            team: live.team,
             engine: live.engine,
             transfers: live.transfers,
             importing: live.importing,
@@ -528,7 +677,7 @@ impl Pump {
             reading: live.reading,
             reading_page: live.reading_page,
             reading_time: live.reading_time,
-            writing_part: live.generation.as_ref().and_then(|g| g.part),
+            writing_part: live.generation.as_ref().filter(|g| g.member.is_none()).and_then(|g| g.part),
             hardware: live.hardware,
         };
         if self.settings.as_ref() != Some(&settings) {
@@ -550,6 +699,9 @@ impl Pump {
                     documents: db.documents(w)?,
                     conversations: db.conversations(w)?,
                     models: db.models()?,
+                    tasks: db.tasks(w)?,
+                    templates: db.templates()?,
+                    members: db.members()?,
                 })
             };
             s.deliver(tx, load().unwrap_or_else(|e: Error| Event::Failed(Arc::new(e))))?;
@@ -654,6 +806,7 @@ mod tests {
             l.generation = Some(Generation {
                 conversation: conversation.clone(),
                 message_id: id,
+                member: None,
                 text: String::new(),
                 thinking: false,
                 dropped: 0,

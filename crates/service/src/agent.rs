@@ -8,7 +8,7 @@ use gfw_core::{Error, Result};
 use gfw_documents::{is_recording, write};
 use gfw_inference::chat::{Ask, Function, Outcome, ToolCall, Turn};
 use gfw_inference::llama::LlamaServer;
-use gfw_storage::{Message, Problem, Role, Status, Step, StepKind, StepState, Steps};
+use gfw_storage::{Message, Problem, Role, Step, StepKind, StepState, Steps};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use std::path::{Path, PathBuf};
@@ -508,7 +508,7 @@ impl Service {
     /// Hoàn tác mọi thay đổi file của một câu trả lời. Việc nào không hoàn tác được thì giữ nguyên kèm lý do.
     pub fn undo(&self, message: i64) -> Result<()> {
         if self.live().generation.is_some_and(|g| g.message_id == message) {
-            return Err(Error::Engine("busy".into()));
+            return Err(Error::Busy);
         }
         self.inner.undo_steps(message)
     }
@@ -521,16 +521,6 @@ impl Service {
         };
         let blocked = self.messages(conversation)?.iter().any(|m| m.id >= from && changed(m));
         if blocked { Err(Error::UndoFirst) } else { Ok(()) }
-    }
-
-    /// Lưu một câu trả lời thành file Word ở nơi người dùng vừa chọn.
-    pub fn save_answer(&self, conversation: &str, message: i64, path: &Path) -> Result<()> {
-        let list = self.messages(conversation)?;
-        let m =
-            list.iter().find(|m| m.id == message && m.status != Status::Streaming).ok_or(Error::DocumentHasNoText)?;
-        std::fs::write(path, write::docx(&m.content)?)?;
-        self.inner.audit("answer.saved", &path.display().to_string());
-        Ok(())
     }
 }
 

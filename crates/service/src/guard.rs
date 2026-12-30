@@ -1,7 +1,8 @@
 //! Tắt engine khi tiến trình lõi biến mất đột ngột (bị giết, sập), vì lúc đó không mã nào của lõi kịp chạy.
 //!
 //! Lõi mở chính nó thêm một lần với `FLAG`. Bản đó chỉ chờ stdin đóng, mà hệ điều hành luôn đóng khi lõi
-//! chết, rồi tắt đúng engine được giao. Đường tắt bình thường không phụ thuộc vào nó.
+//! chết, rồi tắt đúng tiến trình được giao. Đường tắt bình thường không phụ thuộc vào nó.
+//! Tiến trình nối mạng cho nhóm cũng được canh như vậy, để không còn đường vào khi ứng dụng đã mất.
 
 use gfw_inference::llama::RUN_DIR_PREFIX;
 use std::io::Read;
@@ -52,12 +53,13 @@ impl Drop for Guard {
     }
 }
 
-/// Chỉ tắt tiến trình có dòng lệnh chứa đúng thư mục tạm của lần chạy đó, nên số tiến trình
+/// Chỉ tắt tiến trình có dòng lệnh chứa đúng thư mục tạm (hoặc địa chỉ 127.0.0.1) của lần chạy đó, nên số tiến trình
 /// bị hệ điều hành dùng lại cũng không làm tắt nhầm chương trình khác.
 pub(crate) fn reap(engine: &str) -> bool {
     let Some((pid, run_dir)) = engine.split_once('\n') else { return false };
     let Ok(pid) = pid.parse::<u32>() else { return false };
-    if !run_dir.contains(RUN_DIR_PREFIX) {
+    let ours = run_dir.contains(RUN_DIR_PREFIX);
+    if !ours && !run_dir.starts_with("http://127.0.0.1:") {
         return false;
     }
     let Ok(mut sys) = System::new() else { return false };
@@ -66,6 +68,8 @@ pub(crate) fn reap(engine: &str) -> bool {
     sys.refresh_processes_specifics(ProcessesToUpdate::Some(&[pid]), true, want);
     let killed =
         sys.process(pid).is_some_and(|p| p.cmd().iter().any(|a| a.to_string_lossy().contains(run_dir)) && p.kill());
-    let _ = std::fs::remove_dir_all(run_dir);
+    if ours {
+        let _ = std::fs::remove_dir_all(run_dir);
+    }
     killed
 }

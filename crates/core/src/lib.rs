@@ -79,8 +79,8 @@ pub enum Error {
     SpeechIncomplete(u32),
     #[error("no speech was found")]
     NoSpeech,
-    #[error("the recording is no longer in the documents")]
-    RecordingGone,
+    #[error("the document is no longer in the workspace")]
+    DocumentGone,
     /// Nhiều file trong cùng một lần thêm: tên và lý do.
     #[error("{} documents could not be read", .0.len())]
     Documents(Vec<(String, Error)>),
@@ -92,6 +92,32 @@ pub enum Error {
     TooManySteps,
     #[error("undo the file changes first")]
     UndoFirst,
+    #[error("already answering")]
+    Busy,
+    #[error("{0} is empty")]
+    FieldMissing(String),
+    #[error("the document is too long to summarise")]
+    SummaryTooLong,
+    #[error("no task table in the answer")]
+    NoTasks,
+    #[error("no table in the answer")]
+    NoTable,
+    /// Chưa cài ứng dụng nối mạng này.
+    #[error("{0} is not installed")]
+    LinkMissing(&'static str),
+    #[error("Tailscale is not connected")]
+    TailscaleOff,
+    #[error("team link: {0}")]
+    Link(String),
+    #[error("offline lock is on, so the team cannot connect")]
+    TeamOffline,
+    /// Câu trả lời cho thành viên khi máy chủ chưa có model.
+    #[error("the host is not ready")]
+    HostNotReady,
+    #[error("the queue is full")]
+    QueueFull,
+    #[error("the message is too long")]
+    MessageTooLong,
     #[error("unsafe archive: {0}")]
     UnsafeArchive(String),
     #[error("unsupported platform: {0}")]
@@ -111,6 +137,15 @@ pub fn clock(seconds: u32) -> String {
 }
 
 impl Error {
+    /// Lỗi khi đọc từ máy khác: bỏ chi tiết của máy chủ, đổi lời khuyên thành việc thành viên làm được.
+    pub fn for_member(&self) -> &Self {
+        match self {
+            Error::ContextFull { .. } => &Error::MessageTooLong,
+            Error::Cancelled | Error::Busy | Error::QueueFull | Error::MessageTooLong => self,
+            _ => &Error::HostNotReady,
+        }
+    }
+
     /// Thông báo cho người dùng: chuyện gì xảy ra và làm gì tiếp theo.
     pub fn message(&self, lang: Lang) -> String {
         match self {
@@ -229,10 +264,10 @@ impl Error {
             Error::NoSpeech => lang
                 .pick("Không nghe thấy tiếng nói nào trong file.", "No speech was found in the file.")
                 .into(),
-            Error::RecordingGone => lang
+            Error::DocumentGone => lang
                 .pick(
-                    "Bản ghi này không còn trong mục Tài liệu. Thêm lại file ghi âm rồi thử lại.",
-                    "This recording is no longer in Documents. Add the audio file again, then retry.",
+                    "File này không còn trong mục Tài liệu. Thêm lại file rồi thử lại.",
+                    "This file is no longer in Documents. Add it again, then retry.",
                 )
                 .into(),
             Error::DocumentEncoding => lang
@@ -274,6 +309,63 @@ impl Error {
                     "Câu trả lời này đã thay đổi file. Hãy hoàn tác trước, rồi sửa hoặc trả lời lại.",
                     "This answer changed files. Undo the changes first, then edit or answer again.",
                 )
+                .into(),
+            Error::Busy => lang
+                .pick(
+                    "Gearo đang trả lời câu trước. Đợi xong hoặc bấm Dừng rồi gửi lại.",
+                    "Gearo is still answering. Wait for it, or press Stop and send again.",
+                )
+                .into(),
+            Error::FieldMissing(l) => {
+                lang.pick(format!("Bạn chưa điền mục “{l}”."), format!("“{l}” is still empty."))
+            }
+            Error::SummaryTooLong => lang
+                .pick(
+                    "Tài liệu dài quá nên tóm tắt cả bài sẽ mất nhiều giờ. Hãy tách thành từng phần, hoặc hỏi thẳng điều bạn cần tìm.",
+                    "This document is so long that a full summary would take hours. Split it, or ask about the part you need.",
+                )
+                .into(),
+            Error::NoTasks => lang
+                .pick(
+                    "Câu trả lời này không có bảng việc cần làm.",
+                    "This answer has no table of tasks.",
+                )
+                .into(),
+            Error::NoTable => lang.pick("Câu trả lời này không có bảng nào.", "This answer has no table.").into(),
+            Error::LinkMissing(app) => lang.pick(
+                format!("Máy này chưa cài {app}. Cài xong rồi mở lại mục Nhóm."),
+                format!("{app} is not installed on this computer. Install it, then open Team again."),
+            ),
+            Error::TailscaleOff => lang
+                .pick(
+                    "Tailscale chưa kết nối. Mở Tailscale, đăng nhập rồi thử lại.",
+                    "Tailscale is not connected. Open Tailscale, sign in and try again.",
+                )
+                .into(),
+            Error::Link(d) => lang.pick(
+                format!("Không nối được cho nhóm. Thử lại sau ít phút. ({d})"),
+                format!("The team could not be connected. Try again in a few minutes. ({d})"),
+            ),
+            Error::TeamOffline => lang
+                .pick(
+                    "Khóa ngoại tuyến đang bật nên không mở cho nhóm được. Tắt khóa trong Cài đặt rồi thử lại.",
+                    "The offline lock is on, so the team cannot connect. Turn it off in Settings and try again.",
+                )
+                .into(),
+            Error::HostNotReady => lang
+                .pick(
+                    "Máy chủ chưa có model để trả lời. Hãy báo cho người mở nhóm.",
+                    "The host has no model ready. Let the person who runs it know.",
+                )
+                .into(),
+            Error::QueueFull => lang
+                .pick(
+                    "Đang có nhiều người hỏi. Thử lại sau ít phút.",
+                    "Many people are asking right now. Try again in a few minutes.",
+                )
+                .into(),
+            Error::MessageTooLong => lang
+                .pick("Tin nhắn dài quá. Hãy rút ngắn rồi gửi lại.", "The message is too long. Shorten it and send again.")
                 .into(),
             Error::UnsafeArchive(d) => lang.pick(
                 format!("Gói cài đặt có nội dung không an toàn nên đã bị từ chối: {d}"),

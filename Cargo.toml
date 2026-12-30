@@ -22,6 +22,9 @@ gfw-service = { path = "crates/service" }
 calamine = "0.41"
 flate2 = "1"
 futures-util = "0.3"
+http-body-util = "0.1"
+hyper = { version = "1.13", features = ["http1", "server"] }
+hyper-util = { version = "0.1", features = ["tokio"] }
 pdf-extract = "0.12"
 quick-xml = "0.43"
 reqwest = { version = "0.13.5", default-features = false, features = ["rustls", "stream", "json"] }
@@ -29,6 +32,7 @@ rusqlite = { version = "0.44", features = ["bundled"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 sha2 = "0.11"
+similar = "2.7"
 sysinfo = "0.40"
 tar = "0.4"
 tempfile = "3"
