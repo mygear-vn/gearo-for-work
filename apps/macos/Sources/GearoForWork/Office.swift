@@ -223,12 +223,26 @@ struct FormSheet: View {
             case .line:
                 TextField(f.label, text: binding(f), prompt: Text(f.hint).foregroundStyle(.tertiary)).labelsHidden().textFieldStyle(.roundedBorder).focused($focus, equals: f.id)
             case .long:
-                TextField(f.label, text: binding(f), prompt: Text(f.hint).foregroundStyle(.tertiary), axis: .vertical).labelsHidden()
-                    .textFieldStyle(.plain).lineLimit(4...12).padding(8)
-                    .background(.background, in: .rect(cornerRadius: 7)).overlay { RoundedRectangle(cornerRadius: 7).strokeBorder(.separator) }
-                    .focused($focus, equals: f.id)
+                LongField(label: f.label, text: binding(f), hint: f.hint, lines: 4...12).focused($focus, equals: f.id)
             }
         }
+    }
+}
+
+/// Ô nhiều dòng. Gợi ý tự vẽ, vì `prompt` của ô nhiều dòng có màu như chữ đã gõ.
+private struct LongField: View {
+    let label: String
+    @Binding var text: String
+    let hint: String
+    let lines: ClosedRange<Int>
+
+    var body: some View {
+        TextField("", text: $text, axis: .vertical).labelsHidden().textFieldStyle(.plain).lineLimit(lines)
+            .overlay(alignment: .topLeading) {
+                if text.isEmpty { Text(hint).foregroundStyle(.secondary).allowsHitTesting(false).accessibilityHidden(true) }
+            }
+            .padding(8).background(.background, in: .rect(cornerRadius: 7)).overlay { RoundedRectangle(cornerRadius: 7).strokeBorder(.separator) }
+            .accessibilityLabel(label).accessibilityHint(hint)
     }
 }
 
@@ -249,10 +263,8 @@ struct TemplateSheet: View {
                 .font(.title2.bold()).accessibilityAddTraits(.isHeader)
             TextField(store.t("Tên mẫu", "Template name"), text: $draft.name, prompt: Text(store.t("Tên mẫu, ví dụ: Chào khách mới", "Template name, for example: Welcome a client")))
                 .labelsHidden().textFieldStyle(.roundedBorder)
-            TextField(store.t("Yêu cầu", "Request"), text: $draft.body,
-                prompt: Text(store.t("Viết lời chào khách mới tên {tên khách}, giới thiệu gói {tên gói}.", "Write a welcome note to {client name} about the {plan} plan.")).foregroundStyle(.tertiary), axis: .vertical)
-                .labelsHidden().textFieldStyle(.plain).lineLimit(7...14).padding(8)
-                .background(.background, in: .rect(cornerRadius: 7)).overlay { RoundedRectangle(cornerRadius: 7).strokeBorder(.separator) }
+            LongField(label: store.t("Yêu cầu", "Request"), text: $draft.body,
+                hint: store.t("Viết lời chào khách mới tên {tên khách}, giới thiệu gói {tên gói}.", "Write a welcome note to {client name} about the {plan} plan."), lines: 7...14)
             Text(store.t("Chỗ nào thay đổi mỗi lần thì đặt trong ngoặc nhọn, như {tên khách}. Khi dùng mẫu, Gearo sẽ hỏi bạn điền.",
                 "Put anything that changes in braces, like {client name}. Gearo asks you to fill it in when you use the template."))
                 .font(.callout).foregroundStyle(.secondary)
