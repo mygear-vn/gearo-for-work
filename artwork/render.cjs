@@ -59,18 +59,19 @@ function face({blink=1,gaze=0,happy=false,wink=false,focus=false,talk=0,scan=.5}
         + path('M-25 -2Q-17 7 0 0Q17 7 25 -2','none',4)))
 }
 const star = (x,y,s) => group(`translate(${x} ${y}) scale(${s})`,path('M0 -17Q2 -2 15 0Q2 2 0 17Q-2 2 -15 0Q-2 -2 0 -17','#ffda83',3,ink))
+// Nothing may cross the tile: since macOS 26 an icon with another outline gets a grey plate around it.
 const icon = svg(path(tile,'url(#tile)',1.5,'#c2b9a8')+
-  group('translate(20 17) scale(.844)',face()))
+  group('translate(33 37) scale(.742)',face()))
 save('artwork/Gearo.svg',icon)
 function png(source,size) {
   return new Resvg(source,{fitTo:{mode:'width',value:size}}).render().asPng()
 }
 const dir = mkdtempSync('/tmp/gearo-')+'/Gearo.iconset'
 mkdirSync(dir)
-for (const pt of [16,32,128,256,512]) for (const scale of [1,2]) {
+// 16 and 32 pt are left to macOS: at that size the tile edge is too soft and also gets the plate.
+for (const pt of [128,256,512]) for (const scale of [1,2]) {
   const size = pt*scale
-  const source = size<=32 ? svg(group('translate(-5 0) scale(1.04)',face())) : icon
-  save(dir+'/icon_'+pt+'x'+pt+(scale===2?'@2x':'')+'.png',png(source,size))
+  save(dir+'/icon_'+pt+'x'+pt+(scale===2?'@2x':'')+'.png',png(icon,size))
 }
 execFileSync('iconutil',['-c','icns',dir,'-o','packaging/macos/Gearo.icns'])
 save('artwork/Gearo.png',png(icon,1024))
