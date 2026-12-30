@@ -209,6 +209,11 @@ async fn read(r: hyper::Request<Incoming>) -> std::result::Result<Request, Reply
     let (head, body) = r.into_parts();
     let text = |name: header::HeaderName| head.headers.get(name).and_then(|v| v.to_str().ok()).unwrap_or_default();
     let host = text(header::HOST).to_ascii_lowercase();
+    // Đọc nội dung trước mọi lần từ chối, lý do ở `collect`.
+    let body = match tokio::time::timeout(BODY_TIME, collect(body)).await {
+        Ok(Some(b)) => b,
+        _ => return Err(Reply::error(StatusCode::PAYLOAD_TOO_LARGE, "too large")),
+    };
     if head.method != Method::GET {
         // Trang khác không gửi được JSON tới đây nếu không hỏi trước, và máy chủ không bao giờ đồng ý.
         let origin = text(header::ORIGIN);
@@ -224,10 +229,6 @@ async fn read(r: hyper::Request<Incoming>) -> std::result::Result<Request, Reply
     let query = query.split('&').filter_map(|p| p.split_once('=')).map(|(k, v)| (k.into(), v.into())).collect();
     let path = head.uri.path().to_string();
     let method = head.method.clone();
-    let body = match tokio::time::timeout(BODY_TIME, collect(body)).await {
-        Ok(Some(b)) => b,
-        _ => return Err(Reply::error(StatusCode::PAYLOAD_TOO_LARGE, "too large")),
-    };
     Ok(Request { method, path, query, host, code, body })
 }
 

@@ -78,16 +78,22 @@ impl Page {
 }
 
 /// `code` rỗng là chưa vào nhóm.
+#[track_caller]
 fn call(at: &str, method: &str, path: &str, code: &str, extra: &str, body: &Value) -> Page {
     let mut s = TcpStream::connect(at).unwrap();
     let body = if method == "GET" { String::new() } else { body.to_string() };
     let host = if extra.contains("Host:") { String::new() } else { format!("Host: {at}\r\n") };
     write!(
         s,
-        "{method} {path} HTTP/1.1\r\n{host}Connection: close\r\nCookie: a=b; gearo={code}\r\nContent-Type: application/json\r\n{extra}Content-Length: {}\r\n\r\n{body}",
+        "{method} {path} HTTP/1.1\r\n{host}Connection: close\r\nCookie: a=b; gearo={code}\r\nContent-Type: application/json\r\n{extra}Content-Length: {}\r\n\r\n",
         body.len()
     )
     .unwrap();
+    // Nội dung tới sau phần đầu, như trên mạng thật: máy chủ từ chối sớm vẫn phải để câu trả lời tới nơi.
+    if !body.is_empty() {
+        std::thread::sleep(Duration::from_millis(20));
+        s.write_all(body.as_bytes()).unwrap();
+    }
     let mut text = String::new();
     s.read_to_string(&mut text).unwrap();
     let (head, body) = text.split_once("\r\n\r\n").unwrap();
