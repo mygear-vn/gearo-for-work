@@ -6,7 +6,7 @@ use crate::documents::{cites, place_text};
 use crate::{Inner, lock, title_from, tools};
 use gfw_core::{Error, Lang, Result};
 use gfw_storage::{Member, Message, Role, Status, now};
-use http_body_util::{BodyExt, Full, Limited};
+use http_body_util::{BodyExt, Full};
 use hyper::body::{Bytes, Incoming};
 use hyper::header::{self, HeaderValue};
 use hyper::service::service_fn;
@@ -24,6 +24,7 @@ use tokio_util::sync::CancellationToken;
 
 const MAX_CONNECTIONS: usize = 64;
 const MAX_BODY: usize = 256 * 1024;
+const MAX_DRAIN: usize = 8 * MAX_BODY;
 const MAX_TEXT: usize = 40_000;
 const BODY_TIME: Duration = Duration::from_secs(20);
 /// Số lần thử mã sai trong một phút, tính chung mọi người. Mã dài 120 bit nên đây chỉ để đỡ tốn máy.
@@ -223,12 +224,27 @@ async fn read(r: hyper::Request<Incoming>) -> std::result::Result<Request, Reply
     let query = query.split('&').filter_map(|p| p.split_once('=')).map(|(k, v)| (k.into(), v.into())).collect();
     let path = head.uri.path().to_string();
     let method = head.method.clone();
-    let body = tokio::time::timeout(BODY_TIME, Limited::new(body, MAX_BODY).collect()).await;
-    let body = match body {
-        Ok(Ok(b)) => b.to_bytes(),
+    let body = match tokio::time::timeout(BODY_TIME, collect(body)).await {
+        Ok(Some(b)) => b,
         _ => return Err(Reply::error(StatusCode::PAYLOAD_TOO_LARGE, "too large")),
     };
     Ok(Request { method, path, query, host, code, body })
+}
+
+/// `None` khi quá lớn hoặc đứt giữa chừng. Phần thừa vẫn được đọc rồi bỏ: đóng kết nối khi còn dữ liệu chưa đọc
+/// thì trình duyệt mất luôn câu trả lời từ chối.
+async fn collect(mut body: Incoming) -> Option<Bytes> {
+    let (mut kept, mut size) = (Vec::new(), 0);
+    while let Some(frame) = body.frame().await {
+        let Ok(data) = frame.ok()?.into_data() else { continue };
+        size += data.len();
+        if size <= MAX_BODY {
+            kept.extend_from_slice(&data);
+        } else if size > MAX_DRAIN {
+            break;
+        }
+    }
+    (size <= MAX_BODY).then(|| kept.into())
 }
 
 fn route(inner: &Arc<Inner>, gate: &Gate, r: &Request) -> Reply {
