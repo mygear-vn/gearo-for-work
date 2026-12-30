@@ -38,7 +38,7 @@ struct RootView: View {
             Button(store.t("Không mở", "Don't open"), role: .cancel) {}
         } message: { url in
             Text(url.absoluteString + "\n\n"
-                + store.t("Liên kết do model viết ra, chưa được kiểm chứng.", "The model wrote this link; it has not been checked."))
+                + store.t("AI viết ra liên kết này và có thể viết sai. Xem kỹ địa chỉ trước khi mở.", "AI wrote this link and may have got it wrong. Check the address before you open it."))
         }
         .overlay { if let fatal = store.fatal { FatalView(text: fatal) } }
         .onAppear(perform: Diagnostics.windowAppeared)
@@ -69,9 +69,10 @@ private struct Detail: View {
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
-        .navigationTitle(title).navigationSubtitle(store.page == .documents ? store.workspace?.name ?? "" : "")
+        .navigationTitle(title).navigationSubtitle(store.page == .documents || store.page == .tasks ? store.workspace?.name ?? "" : "")
         .toolbar {
             if store.page == .chat { ToolbarItem(placement: .primaryAction) { ModelMenu() } }
+            if store.page == .tasks { ToolbarItem(placement: .primaryAction) { SaveTasksButton().labelStyle(.titleAndIcon) } }
             if store.page == .documents {
                 ToolbarItem(placement: .primaryAction) { RecordButton().labelStyle(.titleAndIcon) }
                 ToolbarItem(placement: .primaryAction) { AddDocumentsButton().labelStyle(.titleAndIcon) }
@@ -89,14 +90,17 @@ private struct Detail: View {
         switch store.page {
         case .chat: store.title
         case .documents: store.t("Tài liệu", "Documents")
-        case .models: "Models"
+        case .tools: store.t("Công cụ", "Tools")
+        case .tasks: store.t("Việc cần làm", "Tasks")
+        case .team: store.t("Nhóm", "Team")
+        case .models: "Model"
         case .settings: store.t("Cài đặt", "Settings")
         }
     }
 
     @ViewBuilder private var problem: some View {
         if store.lost {
-            Banner(text: store.t("Bộ xử lý dừng đột ngột. Lịch sử đã lưu vẫn còn.", "The core stopped unexpectedly. Your saved history is safe.")) {
+            Banner(text: store.t("Gearo gặp sự cố và đã dừng. Các cuộc trò chuyện vẫn còn nguyên.", "Gearo ran into a problem and stopped. Your chats are safe.")) {
                 Button(store.t("Khởi động lại", "Restart"), action: restart)
             }
         } else if let e = store.error {
@@ -117,6 +121,9 @@ private struct PageRoot: View {
             switch page {
             case .chat: ChatPage()
             case .documents: DocumentsPage()
+            case .tools: ToolsPage()
+            case .tasks: TasksPage()
+            case .team: TeamPage()
             case .models: ModelsPage()
             case .settings: SettingsPage()
             }
@@ -180,8 +187,11 @@ struct Sidebar: View {
             .padding(.horizontal, 12).padding(.vertical, 8)
             ChatList()
             VStack(alignment: .leading, spacing: 2) {
+                PageRow(title: store.t("Công cụ", "Tools"), icon: "wand.and.stars", page: .tools)
                 PageRow(title: store.t("Tài liệu", "Documents"), icon: "doc.text.magnifyingglass", page: .documents)
-                PageRow(title: "Models", icon: "cpu", page: .models)
+                PageRow(title: store.t("Việc cần làm", "Tasks"), icon: "checklist", page: .tasks, count: store.tasks.count { !$0.done })
+                PageRow(title: store.t("Nhóm", "Team"), icon: "person.2", page: .team, live: store.status?.team.state == .ready)
+                PageRow(title: "Model", icon: "cpu", page: .models)
                 PageRow(title: store.t("Cài đặt", "Settings"), icon: "gearshape", page: .settings)
                 MemoryLine()
             }
@@ -195,13 +205,22 @@ struct Sidebar: View {
 private struct ChatList: View {
     @Environment(Store.self) private var store
     @State private var deleting: Conversation?
+    @State private var renaming: Conversation?
+    @State private var title = ""
 
     var body: some View {
         List(selection: selection) {
             Section(store.t("Gần đây", "Recent")) {
                 ForEach(store.filtered) { c in
                     Text(c.title).lineLimit(1).tag(c.id).help(c.title)
-                        .contextMenu { Button(store.t("Xóa…", "Delete…"), role: .destructive) { deleting = c } }
+                        .contextMenu {
+                            Button(store.t("Đổi tên…", "Rename…")) { (title, renaming) = (c.title, c) }
+                            Button(store.t("Lưu cả cuộc thành Word…", "Save the whole chat as Word…")) {
+                                if let path = askSave(c.title, "docx") { store.send(.saveConversation(id: c.id, path: path)) }
+                            }
+                            Divider()
+                            Button(store.t("Xóa…", "Delete…"), role: .destructive) { deleting = c }
+                        }
                         .swipeActions { Button(store.t("Xóa", "Delete"), role: .destructive) { deleting = c } }
                 }
             }
@@ -211,6 +230,11 @@ private struct ChatList: View {
         }
         .animation(Motion.message, value: store.filtered)
         .onDeleteCommand { deleting = store.conversations.first { $0.id == store.open } }
+        .alert(store.t("Đổi tên cuộc trò chuyện", "Rename chat"), isPresented: Binding { renaming != nil } set: { if !$0 { renaming = nil } }, presenting: renaming) { c in
+            TextField(store.t("Tên", "Name"), text: $title)
+            Button(store.t("Đổi tên", "Rename")) { store.send(.renameConversation(id: c.id, title: title)) }.disabled(title.allSatisfy(\.isWhitespace))
+            Button(store.t("Hủy", "Cancel"), role: .cancel) {}
+        }
         .confirmationDialog(
             store.t("Xóa cuộc trò chuyện này?", "Delete this chat?"),
             isPresented: Binding { deleting != nil } set: { if !$0 { deleting = nil } }, presenting: deleting
@@ -232,7 +256,7 @@ private struct MemoryLine: View {
 
     var body: some View {
         if let s = store.status {
-            Text(store.t("Chạy trên máy · RAM \(s.memoryUsed) / \(s.memoryTotal)", "On this Mac · RAM \(s.memoryUsed) / \(s.memoryTotal)"))
+            Text(store.t("RAM đang dùng \(s.memoryUsed) trên \(s.memoryTotal)", "Memory \(s.memoryUsed) of \(s.memoryTotal)"))
                 .font(.caption).foregroundStyle(.secondary).monospacedDigit().lineLimit(1)
                 .padding(.horizontal, 8).padding(.top, 6)
         }
@@ -244,11 +268,18 @@ private struct PageRow: View {
     let title: String
     let icon: String
     let page: Page
+    var count = 0
+    var live = false
 
     var body: some View {
         let here = store.page == page
         Button { store.page = page } label: {
-            Label(title, systemImage: icon).frame(maxWidth: .infinity, alignment: .leading)
+            HStack {
+                Label(title, systemImage: icon)
+                Spacer(minLength: 4)
+                if count > 0 { Text(count, format: .number).font(.callout).foregroundStyle(.secondary).monospacedDigit() }
+                if live { Circle().fill(.green).frame(width: 8, height: 8).accessibilityLabel(store.t("đang mở", "open")) }
+            }
                 .padding(.horizontal, 8).padding(.vertical, 6).contentShape(.rect)
         }
         .buttonStyle(RowStyle(selected: here)).accessibilityAddTraits(here ? .isSelected : [])

@@ -85,10 +85,10 @@ struct SetupView: View {
             VStack(alignment: .leading, spacing: 16) {
                 Text(store.t("Cài AI vào máy này", "Set up AI on this Mac")).font(.largeTitle.bold()).accessibilityAddTraits(.isHeader)
                 Text(found == nil
-                    ? store.t("Tải một lần, sau đó dùng được khi không có Internet. Nội dung trò chuyện không rời khỏi máy.",
-                        "Download once, then use it without the Internet. Your chats do not leave this Mac.")
-                    : store.t("Máy đã có model nên không phải tải lại. Nội dung trò chuyện không rời khỏi máy.",
-                        "This Mac already has a model, so there is nothing to download again. Your chats do not leave this Mac."))
+                    ? store.t("Chỉ cần tải một lần, sau đó không có mạng vẫn dùng được. Những gì bạn hỏi nằm lại trên máy.",
+                        "Download it once and it works without the Internet. What you ask stays on this Mac.")
+                    : store.t("Máy đã có sẵn model nên không phải tải lại. Những gì bạn hỏi nằm lại trên máy.",
+                        "This Mac already has a model, so there is no need to download one. What you ask stays on this Mac."))
                 Text(s.machine + ". " + store.t("Ổ đĩa còn trống \(s.freeDisk).", "\(s.freeDisk) of disk space free.")).foregroundStyle(.secondary)
                 let running = moving(s)
                 if engine == nil {
@@ -98,7 +98,7 @@ struct SetupView: View {
                 } else if let found {
                     ready(found, s, engine)
                 } else if needsModel, model == nil {
-                    Text(store.t("Máy không đủ RAM hoặc dung lượng cho các model có sẵn. Hãy giải phóng ổ đĩa rồi mở lại ứng dụng.",
+                    Text(store.t("Máy thiếu RAM hoặc dung lượng cho các model có sẵn. Thử dọn bớt ổ đĩa rồi mở lại Gearo.",
                         "There is not enough memory or disk space for the available models. Free up space and reopen the app."))
                 } else {
                     if needsModel, let model {

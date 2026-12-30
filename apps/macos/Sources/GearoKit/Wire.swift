@@ -13,6 +13,78 @@ public struct Workspace: Decodable, Sendable, Identifiable, Equatable {
     public let id, name: String
     /// Thư mục đã giao cho trợ lý.
     public let folder: String?
+    /// Thành viên trong nhóm dùng được không gian này.
+    public var shared: Bool? = nil
+}
+
+/// Một ô trong biểu mẫu của công cụ.
+public struct ToolField: Decodable, Sendable, Identifiable, Equatable {
+    public enum Kind: String, Decodable, Sendable { case line, long, choice }
+    public let id, label, hint: String
+    public let kind: Kind
+    public let options: [String]
+    public let required: Bool
+
+    public init(id: String, label: String, hint: String, kind: Kind, options: [String], required: Bool) {
+        (self.id, self.label, self.hint, self.kind, self.options, self.required) = (id, label, hint, kind, options, required)
+    }
+}
+
+public struct OfficeTool: Decodable, Sendable, Identifiable, Equatable {
+    public enum Group: String, Decodable, Sendable, CaseIterable { case write, edit, extract }
+    public let id, name, about: String
+    public let group: Group
+    public let fields: [ToolField]
+}
+
+/// Mẫu yêu cầu người dùng tự viết; `blanks` là các chỗ `{trống}` cần điền.
+public struct Template: Decodable, Sendable, Identifiable, Equatable {
+    public let id, name, body: String
+    public let blanks: [String]
+}
+
+public struct TaskItem: Decodable, Sendable, Identifiable, Equatable {
+    public let id: Int64
+    public let title, assignee, due, author: String
+    public let done: Bool
+}
+
+public struct Member: Decodable, Sendable, Identifiable, Equatable {
+    public let id, name: String
+    public let seen: Int64?
+}
+
+/// Mã vào của một thành viên. Chỉ nhận được một lần.
+public struct Invite: Decodable, Sendable, Identifiable, Equatable {
+    public let name, code: String
+    public var id: String { code }
+}
+
+public struct Team: Decodable, Sendable, Equatable {
+    public enum State: String, Decodable, Sendable { case off, starting, ready, failed }
+    public let state: State
+    public let url, error: String?
+    public let route: Route?
+    public let available: [Route]
+}
+
+public enum Route: String, Decodable, Sendable, CaseIterable { case tailscale, cloudflare, local }
+
+/// Các chỗ khác nhau giữa hai tài liệu.
+public struct Comparison: Decodable, Sendable, Identifiable, Equatable {
+    public struct Piece: Decodable, Sendable, Equatable {
+        public let text: String
+        public let changed: Bool
+        public init(from decoder: Decoder) throws {
+            var c = try decoder.unkeyedContainer()
+            (text, changed) = (try c.decode(String.self), try c.decode(Bool.self))
+        }
+    }
+    public struct Difference: Decodable, Sendable, Equatable { public let old, new: [Piece]? }
+    public let old, new, oldName, newName: String
+    public let same: Int
+    public let differences: [Difference]
+    public var id: String { old + new }
 }
 
 public struct Document: Decodable, Sendable, Identifiable, Equatable {
@@ -56,6 +128,10 @@ public struct Message: Decodable, Sendable, Equatable {
     public let sources: [Source]?
     /// Việc đã làm với file; `nil` khi không giao thư mục.
     public let steps: [Step]?
+    /// Tin gửi từ một công cụ văn phòng.
+    public var tool: Bool? = nil
+    public var hasTable: Bool? = nil
+    public var hasTasks: Bool? = nil
 }
 
 public struct Step: Decodable, Sendable, Identifiable, Equatable {
@@ -122,6 +198,10 @@ public struct Status: Decodable, Sendable, Equatable {
     /// Vừa máy trước, lớn trước.
     public let found: [FoundModel]
     public let generating: String?
+    /// Thành viên đang được trả lời, và số người đang chờ.
+    public let serving: String?
+    public let queued: Int
+    public let team: Team
 }
 
 public struct Settings: Decodable, Sendable, Equatable {
@@ -134,6 +214,7 @@ public struct Settings: Decodable, Sendable, Equatable {
     public var activeModel: String?
     public var workspace: String
     public var useDocuments: Bool
+    public var tools: [OfficeTool]? = nil
 }
 
 public struct AuditEntry: Decodable, Sendable, Equatable {
@@ -146,6 +227,9 @@ public struct Library: Decodable, Sendable, Equatable {
     public let documents: [Document]
     public let conversations: [Conversation]
     public let models: [InstalledModel]
+    public var tasks: [TaskItem]? = nil
+    public var templates: [Template]? = nil
+    public var members: [Member]? = nil
 }
 
 public enum Event: Sendable {
@@ -157,6 +241,8 @@ public enum Event: Sendable {
     case text(message: Int64, append: String, thinking: Bool, dropped: Int)
     case sendRejected(text: String, error: String)
     case document(DocumentText)
+    case comparison(Comparison)
+    case invite(Invite)
     case failed(String)
     case fatal(String)
     case audit([AuditEntry])
@@ -192,6 +278,8 @@ extension Event: Decodable {
             self = .document(DocumentText(
                 id: try c.decode(String.self, forKey: .id), name: try c.decode(String.self, forKey: .name),
                 parts: try c.decode([DocumentText.Part].self, forKey: .parts)))
+        case "comparison": self = .comparison(try Comparison(from: decoder))
+        case "invite": self = .invite(try Invite(from: decoder))
         case "failed": self = .failed(try c.decode(String.self, forKey: .error))
         case "fatal": self = .fatal(try c.decode(String.self, forKey: .error))
         case "audit": self = .audit(try c.decode([AuditEntry].self, forKey: .entries))
@@ -206,7 +294,15 @@ public enum Command: Sendable, Equatable {
     case send(conversation: String?, text: String)
     case editAndResend(conversation: String, message: Int64, text: String)
     case regenerate(String)
-    case deleteConversation(String)
+    case deleteConversation(String), renameConversation(id: String, title: String), saveConversation(id: String, path: String)
+    case runTool(id: String, values: [String: String]), runTemplate(id: String, values: [String: String])
+    case saveTemplate(id: String?, name: String, body: String), deleteTemplate(String)
+    case addTask(title: String, assignee: String, due: String), setTaskDone(id: Int64, done: Bool), deleteTask(Int64)
+    case takeTasks(conversation: String, message: Int64), saveTasks(String)
+    case compare(old: String, new: String), explainComparison(old: String, new: String)
+    case saveComparison(old: String, new: String, path: String)
+    case openTeam(Route?), findLinks, addMember(String), renewCode(String), deleteMember(String)
+    case shareWorkspace(id: String, on: Bool)
     case download(String), pauseDownload(String), discardDownload(String)
     case importModel(String), useFound(String), findModels, selectModel(String), deleteModel(String)
     case selectEngine(String), deleteEngine(String)
@@ -232,6 +328,27 @@ public enum Command: Sendable, Equatable {
                 ("editAndResend", ["conversation": c, "message": m, "text": text] as [String: Any])
             case .regenerate(let id): ("regenerate", id)
             case .deleteConversation(let id): ("deleteConversation", id)
+            case .renameConversation(let id, let title): ("renameConversation", ["id": id, "title": title])
+            case .saveConversation(let id, let path): ("saveConversation", ["id": id, "path": path])
+            case .runTool(let id, let values): ("runTool", ["id": id, "values": values] as [String: Any])
+            case .runTemplate(let id, let values): ("runTemplate", ["id": id, "values": values] as [String: Any])
+            case .saveTemplate(let id, let name, let body):
+                ("saveTemplate", ["id": id ?? NSNull(), "name": name, "body": body] as [String: Any])
+            case .deleteTemplate(let id): ("deleteTemplate", id)
+            case .addTask(let title, let who, let due): ("addTask", ["title": title, "assignee": who, "due": due])
+            case .setTaskDone(let id, let done): ("setTaskDone", ["id": id, "done": done] as [String: Any])
+            case .deleteTask(let id): ("deleteTask", id)
+            case .takeTasks(let c, let m): ("takeTasks", ["conversation": c, "message": m] as [String: Any])
+            case .saveTasks(let path): ("saveTasks", path)
+            case .compare(let old, let new): ("compare", ["old": old, "new": new])
+            case .explainComparison(let old, let new): ("explainComparison", ["old": old, "new": new])
+            case .saveComparison(let old, let new, let path): ("saveComparison", ["old": old, "new": new, "path": path])
+            case .openTeam(let route): ("openTeam", route?.rawValue ?? NSNull())
+            case .findLinks: ("findLinks", nil)
+            case .addMember(let name): ("addMember", name)
+            case .renewCode(let id): ("renewCode", id)
+            case .deleteMember(let id): ("deleteMember", id)
+            case .shareWorkspace(let id, let on): ("shareWorkspace", ["id": id, "on": on] as [String: Any])
             case .download(let id): ("download", id)
             case .pauseDownload(let id): ("pauseDownload", id)
             case .discardDownload(let id): ("discardDownload", id)

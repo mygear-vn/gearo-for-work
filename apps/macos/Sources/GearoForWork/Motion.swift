@@ -56,6 +56,20 @@ struct RowStyle: ButtonStyle {
     }
 }
 
+/// Ô bấm được trong trang Công cụ.
+struct TileStyle: ButtonStyle {
+    @State private var hovering = false
+
+    func makeBody(configuration: Configuration) -> some View {
+        let shape = RoundedRectangle(cornerRadius: 10)
+        configuration.label
+            .background(.quaternary.opacity(configuration.isPressed ? 1 : hovering ? 0.75 : 0.4), in: shape)
+            .contentShape(shape)
+            .onHover { hovering = $0 }
+            .animation(Motion.control, value: hovering).animation(Motion.control, value: configuration.isPressed)
+    }
+}
+
 /// Nút tròn của ô nhập. Chưa có gì để gửi thì xám.
 struct RoundAction: ButtonStyle {
     @Environment(\.isEnabled) private var enabled

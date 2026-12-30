@@ -1,7 +1,7 @@
 import Foundation
 import Observation
 
-public enum Page: CaseIterable, Sendable { case chat, documents, models, settings }
+public enum Page: CaseIterable, Sendable { case chat, tools, documents, tasks, team, models, settings }
 
 /// Một tin nhắn trên màn hình. Là class để chữ mới chỉ làm vẽ lại đúng tin đó.
 @MainActor @Observable
@@ -14,6 +14,9 @@ public final class MessageItem: Identifiable {
     public private(set) var facts: String?
     public private(set) var sources: [Source]?
     public private(set) var steps: [Step]?
+    public private(set) var tool = false
+    public private(set) var hasTable = false
+    public private(set) var hasTasks = false
     @ObservationIgnored private var parsed: MarkdownStream?
     public private(set) var version = 0
 
@@ -49,6 +52,7 @@ public final class MessageItem: Identifiable {
         model = m.model
         if sources != m.sources { sources = m.sources }
         if steps != m.steps { steps = m.steps }
+        (tool, hasTable, hasTasks) = (m.tool == true, m.hasTable == true, m.hasTasks == true)
         if let n = m.tokens, let speed = m.tokensPerSec, n > 0 { facts = "\(n) token · \(Int(speed.rounded())) token/s" }
     }
 }
@@ -62,6 +66,11 @@ public final class Store {
     public private(set) var models: [InstalledModel] = []
     public private(set) var workspaces: [Workspace] = []
     public private(set) var documents: [Document] = []
+    public private(set) var tasks: [TaskItem] = []
+    public private(set) var templates: [Template] = []
+    public private(set) var members: [Member] = []
+    public var comparison: Comparison?
+    public var invite: Invite?
     /// Lọc danh sách cuộc trò chuyện ở thanh bên.
     public var filter = ""
     public private(set) var loaded = false
@@ -77,6 +86,10 @@ public final class Store {
     /// Chữ của tài liệu đang xem.
     public var viewing: DocumentText?
     public private(set) var audit: [AuditEntry] = []
+
+    /// Công cụ đang mở biểu mẫu, và chữ đã điền trong từng biểu mẫu.
+    public var form: String?
+    public var filled: [String: [String: String]] = [:]
 
     public var draft = ""
     public private(set) var editing: Int64?
@@ -121,6 +134,9 @@ public final class Store {
             if documents != l.documents { documents = l.documents }
             if conversations != l.conversations { conversations = l.conversations }
             if models != l.models { models = l.models }
+            if tasks != l.tasks ?? [] { tasks = l.tasks ?? [] }
+            if templates != l.templates ?? [] { templates = l.templates ?? [] }
+            if members != l.members ?? [] { members = l.members ?? [] }
             loaded = true
         case .conversation(let id, let list):
             if open != id { editing = nil }
@@ -134,6 +150,8 @@ public final class Store {
             (sending, error) = (false, e)
             if draft.isEmpty { draft = text }
         case .document(let d): viewing = d
+        case .comparison(let c): comparison = c
+        case .invite(let i): invite = i
         case .failed(let e): (sending, error) = (false, e)
         case .fatal(let e): fatal = e
         case .audit(let log): audit = log
@@ -162,13 +180,18 @@ public final class Store {
     /// Cuộc trò chuyện đang mở có đang được trả lời không.
     public var writing: Bool { open != nil && status?.generating == open }
     public var busyElsewhere: Bool { status?.generating != nil && !writing }
+    public var busy: Bool { sending || status?.generating != nil }
+    public var busyText: String { t("Gearo đang viết câu trả lời khác.", "Gearo is writing another answer.") }
     public var canSend: Bool { ready && !sending && !lost && status?.generating == nil }
     public var title: String {
         conversations.first { $0.id == open }?.title ?? t("Cuộc trò chuyện mới", "New chat")
     }
     public var workspace: Workspace? { workspaces.first { $0.id == settings?.workspace } }
     /// Câu hỏi sắp gửi có được tìm trong tài liệu không.
-    public var asksDocuments: Bool { settings?.useDocuments == true && !documents.isEmpty && folder == nil }
+    public var asksDocuments: Bool { settings?.useDocuments == true && !documents.isEmpty && folder == nil && !usesTool }
+    /// Cuộc trò chuyện bắt đầu từ một công cụ thì không tìm trong tài liệu.
+    public var usesTool: Bool { messages.contains(where: \.tool) }
+    public var tools: [OfficeTool] { settings?.tools ?? [] }
     /// Thư mục đã giao trong không gian đang mở.
     public var folder: String? { workspace?.folder }
     /// Khớp không phân biệt hoa thường và dấu, để gõ "hop dong" vẫn ra "Hợp đồng".
@@ -208,11 +231,16 @@ public final class Store {
         (sending, draft, editing, error) = (true, "", nil, nil)
     }
 
-    /// Biên bản mở trong một cuộc trò chuyện mới.
-    public func writeMinutes(_ d: Document) {
-        guard canSend, d.recording else { return }
-        (page, editing, error, sending) = (.chat, nil, nil, true)
-        send(.writeMinutes(d.id))
+    /// Biên bản hoặc bản tóm tắt, mở trong một cuộc trò chuyện mới.
+    public func digest(_ d: Document) {
+        start(.writeMinutes(d.id))
+    }
+
+    /// Các lệnh mở một cuộc trò chuyện mới có câu trả lời.
+    public func start(_ command: Command) {
+        guard canSend else { return }
+        (page, editing, error, sending, comparison) = (.chat, nil, nil, true, nil)
+        send(command)
     }
 
     public func startEdit(_ m: MessageItem) { (editing, draft) = (m.id, m.content) }

@@ -43,6 +43,10 @@ extension EnvironmentValues {
 extension Color {
     /// Đỏ MYGEAR; chữ trắng trên nền này đạt tương phản 5,3:1.
     static let brand = Color(red: 0xD0 / 255, green: 0x29 / 255, blue: 0x15 / 255)
+    /// Đỏ dùng cho chữ và biểu tượng; sáng hơn trên nền tối để vẫn đọc được.
+    static let brandText = Color(nsColor: NSColor(name: nil) { a in
+        a.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua ? NSColor(red: 1, green: 0.54, blue: 0.47, alpha: 1) : NSColor(red: 0.7, green: 0.125, blue: 0.06, alpha: 1)
+    })
 }
 
 @MainActor
@@ -79,7 +83,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationShouldTerminate(_ app: NSApplication) -> NSApplication.TerminateReply {
         if recorder.active {
             let alert = NSAlert()
-            alert.messageText = store.t("Đang ghi âm. Dừng ghi và thoát?", "Recording is in progress. Stop and quit?")
+            alert.messageText = store.t("Đang ghi âm. Dừng và thoát?", "Recording is in progress. Stop and quit?")
             alert.informativeText = store.t("Bản ghi được lưu lại. Lần mở sau Gearo sẽ chuyển nó thành chữ.",
                 "The recording is saved. Gearo will turn it into text the next time you open it.")
             alert.addButton(withTitle: store.t("Dừng ghi và thoát", "Stop and quit"))
@@ -126,9 +130,13 @@ struct AppCommands: Commands {
             Button(store.t("Cài đặt…", "Settings…")) { store.page = .settings }.keyboardShortcut(",")
         }
         CommandGroup(after: .sidebar) {
-            Button("Chat") { store.page = .chat }.keyboardShortcut("1")
-            Button(store.t("Tài liệu", "Documents")) { store.page = .documents }.keyboardShortcut("2")
-            Button("Models") { store.page = .models }.keyboardShortcut("3")
+            Button(store.t("Trò chuyện", "Chat")) { store.page = .chat }.keyboardShortcut("1")
+            Button(store.t("Công cụ", "Tools")) { store.page = .tools }.keyboardShortcut("2")
+            Button(store.t("Tài liệu", "Documents")) { store.page = .documents }.keyboardShortcut("3")
+            Button(store.t("Việc cần làm", "Tasks")) { store.page = .tasks }.keyboardShortcut("4")
+            Button(store.t("Nhóm", "Team")) { store.page = .team }.keyboardShortcut("5")
+            Button("Model") { store.page = .models }.keyboardShortcut("6")
+            Divider()
             Button(store.t("Dừng trả lời", "Stop answering")) { store.send(.stop) }
                 .keyboardShortcut(".").disabled(!store.writing)
         }

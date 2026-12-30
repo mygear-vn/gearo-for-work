@@ -25,21 +25,21 @@ struct SettingsPage: View {
                 Section(store.t("Mạng", "Network")) {
                     Toggle(isOn: bind(s.offlineLock) { .offlineLock($0) }) {
                         Text(store.t("Khóa ngoại tuyến", "Offline lock"))
-                        Text(store.t("Khi bật, ứng dụng từ chối mọi kết nối ra ngoài, kể cả tải model. Trò chuyện vẫn chạy bình thường.",
-                            "When on, the app refuses every outside connection, including model downloads. Chat keeps working."))
+                        Text(store.t("Chặn mọi kết nối ra ngoài, gồm cả tải model và mở cho nhóm. Trò chuyện vẫn dùng bình thường.",
+                            "Blocks every outside connection, including model downloads and team access. Chat keeps working."))
                     }
                 }
-                Section("Model") {
+                Section(store.t("Trả lời", "Answers")) {
                     Picker(selection: bind(s.contextTokens) { .contextTokens($0) }) {
                         ForEach([4096, 8192, 16384, 32768], id: \.self) { Text(verbatim: "\($0) token").tag($0) }
                     } label: {
-                        Text(store.t("Độ dài ngữ cảnh", "Context length"))
-                        Text(store.t("Dài hơn thì nhớ được nhiều hơn nhưng tốn RAM hơn. Áp dụng từ tin nhắn sau.",
-                            "Longer remembers more but uses more memory. Applies from the next message."))
+                        Text(store.t("Trí nhớ trong cuộc trò chuyện", "Chat memory"))
+                        Text(store.t("Càng lớn thì đọc lại được càng nhiều tin và tài liệu, nhưng tốn RAM hơn. Áp dụng từ tin nhắn sau.",
+                            "A larger value lets Gearo reread more messages and documents but uses more RAM. Applies from the next message."))
                     }
                     Toggle(isOn: bind(s.thinking) { .thinking($0) }) {
-                        Text(store.t("Suy luận trước khi trả lời", "Think before answering"))
-                        Text(store.t("Chậm hơn. Phần suy luận không hiển thị.", "Slower. The thinking itself is not shown."))
+                        Text(store.t("Nghĩ kỹ trước khi trả lời", "Think before answering"))
+                        Text(store.t("Hợp với câu hỏi khó. Trả lời sẽ chậm hơn.", "Good for hard questions. Answers take longer."))
                     }
                 }
                 Section {
@@ -52,8 +52,8 @@ struct SettingsPage: View {
                         .accessibilityLabel(showLog ? store.t("Ẩn nhật ký", "Hide the log") : store.t("Xem nhật ký", "Show the log"))
                     } label: {
                         Text(store.t("Nhật ký hoạt động", "Activity log"))
-                        Text(store.t("Các lần tải, bật engine, thêm hay xóa tài liệu và đổi khóa ngoại tuyến. Nhật ký chỉ nằm trên máy này, có tên file nhưng không có nội dung trò chuyện.",
-                            "Downloads, engine starts, documents added or removed, and offline lock changes. The log stays on this Mac; it has file names but never chat text."))
+                        Text(store.t("Ghi lại các lần tải, thêm hay xóa tài liệu, mở cho nhóm và đổi khóa ngoại tuyến. Nhật ký chỉ nằm trên máy này. Trong đó có tên file, không có nội dung trò chuyện.",
+                            "Records downloads, documents added or removed, team access and offline lock changes. It stays on this Mac and holds file names, never chat text."))
                     }
                     if showLog {
                         ForEach(store.audit.indices, id: \.self) { i in

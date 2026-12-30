@@ -186,11 +186,7 @@ private struct StepRow: View {
 }
 
 /// Lưu câu trả lời thành file Word.
-@MainActor func saveAsWord(_ item: MessageItem, _ store: Store) {
-    guard let open = store.open else { return }
-    let panel = NSSavePanel()
-    let name = store.title.replacing("/", with: "-").replacing(":", with: "-").trimmingCharacters(in: CharacterSet(charactersIn: "….  "))
-    panel.nameFieldStringValue = (name.isEmpty ? "Gearo" : name) + ".docx"
-    panel.allowedContentTypes = [UTType(filenameExtension: "docx") ?? .data]
-    if panel.runModal() == .OK, let url = panel.url { store.send(.saveAnswer(conversation: open, message: item.id, path: url.path)) }
+@MainActor func saveAnswer(_ item: MessageItem, _ store: Store, _ type: String = "docx") {
+    guard let open = store.open, let path = askSave(store.title, type) else { return }
+    store.send(.saveAnswer(conversation: open, message: item.id, path: path))
 }

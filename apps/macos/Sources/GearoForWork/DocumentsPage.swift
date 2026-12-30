@@ -31,6 +31,7 @@ struct DocumentsPage: View {
         .animation(Motion.control, value: targeted)
         .animation(Motion.message, value: store.documents)
         .sheet(item: Binding { store.viewing } set: { store.viewing = $0 }) { TextSheet(document: $0) }
+        .sheet(item: Binding { store.comparison } set: { store.comparison = $0 }) { ComparisonSheet(comparison: $0) }
         .confirmationDialog(
             deleting.map { store.t("Gỡ \($0.name)?", "Remove \($0.name)?") } ?? "",
             isPresented: Binding { deleting != nil } set: { if !$0 { deleting = nil } }, presenting: deleting
@@ -58,11 +59,11 @@ struct DocumentsPage: View {
 
     private var empty: some View {
         ContentUnavailableView {
-            Label(store.t("Hỏi đáp trên tài liệu của bạn", "Ask questions about your documents"), systemImage: "doc.text.magnifyingglass")
+            Label(store.t("Hỏi về tài liệu của bạn", "Ask questions about your documents"), systemImage: "doc.text.magnifyingglass")
         } description: {
             Text(store.t(
-                "Kéo file hoặc thư mục vào đây. Gearo đọc PDF, bản quét, ảnh chụp, file Office và nghe ghi âm cuộc họp ngay trên máy, rồi trả lời kèm số trang hoặc phút giây để bạn đối chiếu.",
-                "Drop files or folders here. Gearo reads PDFs, scans, photos, Office files and meeting recordings on this Mac and answers with page numbers or times you can check."))
+                "Kéo file hoặc thư mục vào đây rồi hỏi. Gearo đọc được PDF, bản quét, ảnh chụp, file Office và ghi âm cuộc họp. Câu trả lời ghi rõ lấy từ trang nào, phút nào.",
+                "Drop files or folders here, then ask. Gearo reads PDFs, scans, photos, Office files and meeting recordings. Answers say which page or minute they came from."))
         } actions: {
             Button(store.t("Chọn file hoặc thư mục…", "Choose files or folders…"), action: choose)
                 .buttonStyle(.borderedProminent).tint(.brand).controlSize(.large)
@@ -88,8 +89,8 @@ struct DocumentsPage: View {
             Section {
                 ForEach(store.documents) { row($0) }
             } footer: {
-                Text(store.t("Chữ trong tài liệu được lưu trên máy này để tìm kiếm. Sửa file gốc thì thêm lại để cập nhật. Chữ nhận dạng từ bản quét, ảnh và ghi âm có thể sai, nên hãy đối chiếu với bản gốc.",
-                    "The text of your documents is stored on this Mac for searching. Add a file again after changing it. Text recognised from scans, photos and recordings can contain mistakes, so check it against the original."))
+                Text(store.t("Sửa file gốc xong thì chọn Đọc lại file để Gearo cập nhật. Chữ lấy từ bản quét, ảnh và ghi âm có thể sai, hãy đối chiếu với bản gốc.",
+                    "After changing a file, choose Read the file again to update it. Text from scans, photos and recordings can contain mistakes, so check it against the original."))
             }
         }
         .formStyle(.grouped)
@@ -97,17 +98,14 @@ struct DocumentsPage: View {
 
     private func row(_ d: Document) -> some View {
         LabeledContent {
-            if d.recording {
-                Button(store.t("Viết biên bản", "Write minutes")) { store.writeMinutes(d) }
-                    .disabled(!store.canSend)
-                    .help(store.ready ? store.t("Tóm tắt cuộc họp, quyết định và việc cần làm từ bản ghi này.", "Summary, decisions and action items from this recording.")
-                        : store.t("Cần chọn một model trước.", "Choose a model first."))
-                    .accessibilityLabel(store.t("Viết biên bản từ \(d.name)", "Write minutes from \(d.name)"))
-                Button(store.t("Xem chữ", "Read text")) { store.send(.readDocument(d.id)) }
-                    .accessibilityLabel(store.t("Xem chữ của \(d.name)", "Read the text of \(d.name)"))
-            }
+            let task = d.recording ? store.t("Viết biên bản", "Write minutes") : store.t("Tóm tắt", "Summarise")
+            Button(task) { store.digest(d) }.disabled(!store.canSend).accessibilityLabel("\(task): \(d.name)")
+                .help(!store.ready ? store.t("Cần chọn một model trước.", "Choose a model first.")
+                    : d.recording ? store.t("Tóm tắt cuộc họp, quyết định và việc cần làm từ bản ghi này.", "Summary, decisions and action items from this recording.")
+                    : store.t("Tóm tắt cả tài liệu, kèm số trang để đối chiếu.", "Summarise the whole document, with page numbers to check."))
             Button(store.t("Mở", "Open")) { openFile(d.path) }.accessibilityLabel(store.t("Mở \(d.name)", "Open \(d.name)"))
-            Button(store.t("Gỡ…", "Remove…"), role: .destructive) { deleting = d }.accessibilityLabel(store.t("Gỡ \(d.name)", "Remove \(d.name)"))
+            Menu(store.t("Thao tác khác với \(d.name)", "More for \(d.name)"), systemImage: "ellipsis") { actions(d) }
+                .labelStyle(.iconOnly).menuIndicator(.hidden).fixedSize().help(store.t("Thao tác khác", "More"))
         } label: {
             HStack(spacing: 10) {
                 // Biểu tượng theo loại file, không chạm vào file gốc.
@@ -120,11 +118,19 @@ struct DocumentsPage: View {
             }
         }
         .help(d.path)
-        .contextMenu {
-            Button(store.t("Hiện trong Finder", "Show in Finder")) { NSWorkspace.shared.activateFileViewerSelecting([URL(filePath: d.path)]) }
-            Button(store.t("Xem chữ đã đọc", "Read the extracted text")) { store.send(.readDocument(d.id)) }
-            Button(store.t("Đọc lại file", "Read the file again")) { store.send(.addDocuments([d.path])) }
+        .contextMenu { actions(d) }
+    }
+
+    @ViewBuilder private func actions(_ d: Document) -> some View {
+        Menu(store.t("So với bản cũ", "Compare with an older version")) {
+            ForEach(store.documents.filter { $0.id != d.id }) { old in Button(old.name) { store.send(.compare(old: old.id, new: d.id)) } }
         }
+        .disabled(store.documents.count < 2)
+        Button(store.t("Xem chữ đã đọc", "Read the extracted text")) { store.send(.readDocument(d.id)) }
+        Button(store.t("Đọc lại file", "Read the file again")) { store.send(.addDocuments([d.path])) }
+        Button(store.t("Hiện trong Finder", "Show in Finder")) { NSWorkspace.shared.activateFileViewerSelecting([URL(filePath: d.path)]) }
+        Divider()
+        Button(store.t("Gỡ…", "Remove…"), role: .destructive) { deleting = d }
     }
 
     private func choose() { chooseDocuments(store) }
@@ -158,9 +164,7 @@ struct TextSheet: View {
             }
             HStack {
                 Button(store.t("Sao chép toàn bộ", "Copy all")) {
-                    NSPasteboard.general.clearContents()
-                    NSPasteboard.general.setString(document.parts.map { "\($0.place)\n\($0.text)" }.joined(separator: "\n\n"), forType: .string)
-                    announce(store.t("Đã sao chép", "Copied"))
+                    copy(document.parts.map { "\($0.place)\n\($0.text)" }.joined(separator: "\n\n"), store)
                 }
                 Spacer()
                 Button(store.t("Đóng", "Close")) { dismiss() }.keyboardShortcut(.cancelAction)

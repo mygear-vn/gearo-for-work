@@ -6,7 +6,7 @@
   "component": {
    "type": "application",
    "name": "gearo-for-work",
-   "version": "0.1.1",
+   "version": "0.2.0",
    "licenses": [
     {
      "license": {
@@ -3289,6 +3289,17 @@
    "name": "httparse",
    "version": "1.10.1",
    "purl": "pkg:cargo/httparse@1.10.1",
+   "licenses": [
+    {
+     "expression": "MIT OR Apache-2.0"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "name": "httpdate",
+   "version": "1.0.4",
+   "purl": "pkg:cargo/httpdate@1.0.4",
    "licenses": [
     {
      "expression": "MIT OR Apache-2.0"

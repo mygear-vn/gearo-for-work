@@ -35,7 +35,7 @@ struct ModelMenu: View {
             }
             .pickerStyle(.inline).disabled(store.status?.generating != nil)
             Divider()
-            Button(store.t("Tải hoặc quản lý model", "Get or manage models")) { store.page = .models }
+            Button(store.t("Thêm hoặc đổi model", "Add or change models")) { store.page = .models }
         } label: {
             // Thanh công cụ mặc định chỉ giữ biểu tượng, nên phải yêu cầu giữ cả tên model.
             Label(store.activeModel?.name ?? store.t("Chọn model", "Choose a model"), systemImage: "cpu")
@@ -49,6 +49,7 @@ struct ModelMenu: View {
 private struct Welcome: View {
     @Environment(Store.self) private var store
 
+    /// Gợi ý chỉ hiện khi có tài liệu hoặc thư mục; còn lại là các công cụ.
     private var starters: [String] {
         if store.folder != nil {
             return store.lang == .vi
@@ -57,32 +58,42 @@ private struct Welcome: View {
                 : ["Sort the files into subfolders by type.", "Read the invoices and make an Excel sheet with number, date and amount.",
                     "Write a Word memo based on the file "]
         }
-        if store.asksDocuments {
-            return store.lang == .vi
-                ? ["Tài liệu quy định thế nào về ", "Tìm các mốc thời gian và số tiền liên quan tới ", "Tóm tắt nội dung chính về "]
-                : ["What do my documents say about ", "Find the dates and amounts related to ", "Summarise the main points about "]
-        }
+        guard store.asksDocuments else { return [] }
         return store.lang == .vi
-            ? ["Viết email xin dời lịch họp sang thứ Năm, giọng lịch sự.", "Tóm tắt đoạn văn sau thành ba ý chính:\n",
-                "Lập danh sách việc cần chuẩn bị cho buổi họp khách hàng."]
-            : ["Write a polite email asking to move a meeting to Thursday.", "Summarise the following text in three points:\n",
-                "List what to prepare for a client meeting."]
+            ? ["Tài liệu quy định thế nào về ", "Tìm các mốc thời gian và số tiền liên quan tới "]
+            : ["What do my documents say about ", "Find the dates and amounts related to "]
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            GearoIcon(pose: .hello, size: 64)
-            Text(store.t("Bạn đang cần làm gì?", "What are you working on?")).font(.largeTitle.bold()).accessibilityAddTraits(.isHeader)
-            Text(store.t("Model chạy trên máy này. Nội dung trò chuyện không rời khỏi máy.", "The model runs on this Mac. Your chats do not leave it."))
-                .foregroundStyle(.secondary)
-            ForEach(starters, id: \.self) { s in
-                Button { store.draft = s } label: {
-                    Text(s.hasSuffix(" ") ? s + "…" : s.trimmingCharacters(in: .newlines)).frame(maxWidth: .infinity, alignment: .leading)
+        let quick = ["email", "summary", "proofread", "translate", "actions", "report"].compactMap { id in store.tools.first { $0.id == id } }
+        ScrollView {
+            VStack(alignment: .leading, spacing: 14) {
+                HStack(spacing: 14) {
+                    GearoIcon(pose: .hello, size: 64)
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(store.t("Hôm nay bạn cần làm gì?", "What do you need done?")).font(.largeTitle.bold()).accessibilityAddTraits(.isHeader)
+                        Text(store.t("Gõ câu hỏi ở dưới, hoặc chọn một việc để bắt đầu.", "Type a question below, or pick a task to start.")).foregroundStyle(.secondary)
+                    }
                 }
-                .controlSize(.large)
+                .padding(.bottom, 6)
+                ForEach(starters, id: \.self) { s in
+                    Button { store.draft = s } label: {
+                        Text(s.hasSuffix(" ") ? s + "…" : s).frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                    .controlSize(.large)
+                }
+                if store.folder == nil {
+                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 260), spacing: 10, alignment: .top)], spacing: 10) {
+                        ForEach(quick) { t in
+                            Button { (store.form, store.page) = (t.id, .tools) } label: { ToolLabel(name: t.name, about: t.about, icon: t.icon) }.buttonStyle(TileStyle())
+                        }
+                    }
+                    Button(store.t("Xem tất cả công cụ", "See all tools")) { store.page = .tools }.buttonStyle(.link)
+                }
             }
+            .frame(maxWidth: 660).padding(24).frame(maxWidth: .infinity)
         }
-        .frame(maxWidth: 560).padding(24).frame(maxWidth: .infinity, maxHeight: .infinity)
+        .defaultScrollAnchor(.center, for: .alignment).scrollBounceBehavior(.basedOnSize)
     }
 }
 
@@ -129,24 +140,23 @@ private struct Place: Equatable {
     var top, below, height: CGFloat
 }
 
-private struct CopyButton: View {
+struct CopyButton: View {
     @Environment(Store.self) private var store
+    var title: String?
     let text: () -> String
     @State private var copied = false
 
     var body: some View {
-        Button(store.t("Sao chép", "Copy"), systemImage: copied ? "checkmark" : "doc.on.doc") {
-            NSPasteboard.general.clearContents()
-            NSPasteboard.general.setString(text(), forType: .string)
+        Button(title ?? store.t("Sao chép", "Copy"), systemImage: copied ? "checkmark" : "doc.on.doc") {
+            copy(text(), store)
             copied = true
-            announce(store.t("Đã sao chép", "Copied"))
         }
         .contentTransition(.symbolEffect(.replace))
         .task(id: copied) {
             guard copied, (try? await Task.sleep(for: .seconds(1.5))) != nil else { return }
             copied = false
         }
-        .help(store.t("Sao chép", "Copy"))
+        .help(title ?? store.t("Sao chép", "Copy"))
     }
 }
 
@@ -183,7 +193,8 @@ private struct Answer: View {
     private var waiting: String? {
         guard live, !item.asksPermission, item.content.isEmpty || item.steps != nil else { return nil }
         if item.steps?.contains(where: { $0.state == .running }) == true { return store.t("Đang đọc file…", "Reading a file…") }
-        if store.status?.engineState != .ready { return store.t("Đang nạp model vào bộ nhớ…", "Loading the model into memory…") }
+        if let name = store.status?.serving { return store.t("Đang trả lời \(name) trong nhóm, xong sẽ tới bạn.", "Answering \(name) from your team first. You are next.") }
+        if store.status?.engineState != .ready { return store.t("Đang mở model, lần đầu hơi lâu…", "Opening the model. The first time takes a little longer…") }
         if let p = store.status?.writingPart, p.count == 2 {
             return store.t("Đang ghi ý chính, phần \(p[0]) trong \(p[1])", "Taking notes, part \(p[0]) of \(p[1])")
         }
@@ -193,8 +204,8 @@ private struct Answer: View {
 
     private var ended: String? {
         switch item.state {
-        case .stopped: store.t("Bạn đã dừng câu trả lời này.", "You stopped this answer.")
-        case .truncated: store.t("Câu trả lời bị cắt vì hết ngữ cảnh.", "The answer was cut off: the context is full.")
+        case .stopped: store.t("Bạn đã bấm dừng ở đây.", "You stopped it here.")
+        case .truncated: store.t("Câu trả lời dừng giữa chừng vì cuộc trò chuyện đã quá dài. Mở cuộc mới, hoặc tăng trí nhớ trong Cài đặt.", "The answer stopped early because this chat is too long. Start a new one, or raise the memory in Settings.")
         case .interrupted: store.t("Câu trả lời bị gián đoạn.", "The answer was interrupted.")
         case .done, .streaming: nil
         }
@@ -208,8 +219,8 @@ private struct Answer: View {
             }
             .frame(minHeight: 24, alignment: .leading)
             if live, store.dropped > 0 {
-                Text(store.t("Cuộc trò chuyện dài hơn ngữ cảnh, \(store.dropped) tin cũ nhất không được dùng.",
-                    "This chat is longer than the context; the \(store.dropped) oldest messages are not used."))
+                Text(store.t("Cuộc trò chuyện đã dài nên \(store.dropped) tin cũ nhất không được đọc lại.",
+                    "This chat is long, so the \(store.dropped) oldest messages were not reread."))
                     .font(.callout).foregroundStyle(.secondary)
             }
             if let steps = item.steps, !steps.isEmpty { StepsView(item: item, steps: steps) }
@@ -224,18 +235,28 @@ private struct Answer: View {
             MarkdownView(text: item.text)
             if !live, let left = item.steps?.filter({ [.refused, .failed, .cancelled].contains($0.state) && $0.kind != .read }).count, left > 0 {
                 // Model đôi khi kể là đã làm cả việc bị từ chối.
-                Label(store.t("\(left) thay đổi chưa được làm. Danh sách ở trên là đúng, kể cả khi câu trả lời nói khác.",
-                    "\(left) changes were not made. The list above is right, even if the answer says otherwise."), systemImage: "info.circle")
+                Label(store.t("Có \(left) thay đổi chưa làm. Nếu câu trả lời nói khác thì hãy tin danh sách ở trên.",
+                    "\(left) changes were not made. If the answer says otherwise, trust the list above."), systemImage: "info.circle")
                     .font(.callout).foregroundStyle(.secondary)
             }
             if let sources = item.sources, !live { SourcesView(sources: sources) }
             if let ended { Text(ended).font(.callout).foregroundStyle(.secondary) }
+            if item.hasTasks, !live, let open = store.open {
+                Button(store.t("Đưa vào việc cần làm", "Add to tasks"), systemImage: "checklist") {
+                    store.send(.takeTasks(conversation: open, message: item.id))
+                    store.page = .tasks
+                }
+            }
             // Luôn giữ chỗ, để trang không giật khi viết xong.
             HStack(spacing: 2) {
                 CopyButton { item.content }
                 if !item.content.isEmpty {
-                    Button(store.t("Lưu thành Word", "Save as Word"), systemImage: "square.and.arrow.down") { saveAsWord(item, store) }
+                    Button(store.t("Lưu thành Word", "Save as Word"), systemImage: "square.and.arrow.down") { saveAnswer(item, store) }
                         .help(store.t("Lưu thành file Word", "Save as a Word file"))
+                    if item.hasTable {
+                        Button(store.t("Lưu bảng thành Excel", "Save the table as Excel"), systemImage: "tablecells") { saveAnswer(item, store, "xlsx") }
+                            .help(store.t("Lưu bảng thành Excel", "Save the table as Excel"))
+                    }
                 }
                 if last, store.canSend, !item.changedFiles, let open = store.open {
                     Button(store.t("Trả lời lại", "Answer again"), systemImage: "arrow.clockwise") { store.send(.regenerate(open)) }

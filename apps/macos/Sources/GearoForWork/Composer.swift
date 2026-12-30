@@ -15,8 +15,8 @@ struct Composer: View {
         VStack(alignment: .leading, spacing: 8) {
             if store.editing != nil {
                 HStack {
-                    Label(store.t("Đang sửa tin đã gửi. Các tin sau nó sẽ được thay bằng câu trả lời mới.",
-                        "Editing a sent message. Everything after it is replaced by the new answer."), systemImage: "pencil")
+                    Label(store.t("Đang sửa tin đã gửi. Gửi lại thì các tin phía sau sẽ mất, thay bằng câu trả lời mới.",
+                        "Editing a sent message. Resending replaces everything after it with a new answer."), systemImage: "pencil")
                     Spacer()
                     Button(store.t("Bỏ sửa", "Cancel edit"), action: store.cancelEdit).keyboardShortcut(.cancelAction)
                 }
@@ -35,9 +35,9 @@ struct Composer: View {
             .modifier(ComposerSurface(focused: focused))
             HStack(spacing: 12) {
                 FolderMenu()
-                if store.folder == nil { DocumentsToggle() }
+                if store.folder == nil, !store.usesTool { DocumentsToggle() }
                 Text(store.busyElsewhere
-                    ? store.t("Đang trả lời ở cuộc trò chuyện khác, đợi xong rồi gửi.", "Another chat is being answered. Send when it is done.")
+                    ? store.t("Gearo đang trả lời ở cuộc trò chuyện khác. Đợi một chút nhé.", "Gearo is answering in another chat. One moment.")
                     : store.t("Return để gửi, Shift+Return để xuống dòng.", "Return to send, Shift+Return for a new line."))
                     .foregroundStyle(.secondary)
             }
@@ -49,8 +49,8 @@ struct Composer: View {
 
     private var hint: String {
         store.folder == nil
-            ? store.t("Nhập câu hỏi hoặc dán nội dung cần xử lý", "Type a question or paste text to work on")
-            : store.t("Nói việc cần làm với file trong thư mục", "Say what to do with the files in the folder")
+            ? store.t("Hỏi gì đó, hoặc dán nội dung cần xử lý", "Ask something, or paste text to work on")
+            : store.t("Bạn muốn làm gì với các file trong thư mục?", "What should Gearo do with the files in this folder?")
     }
 
     /// Một nút tròn đổi hình, để Gửi và Dừng luôn ở cùng chỗ.

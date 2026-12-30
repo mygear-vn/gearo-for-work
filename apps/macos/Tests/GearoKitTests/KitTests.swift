@@ -212,3 +212,28 @@ func talksToTheRealCore() async throws {
     s.apply(try answer("done", "done"))
     #expect(!s.messages[0].asksPermission && s.messages[0].changedFiles)
 }
+
+@MainActor @Test func officeAndTeamFollowTheCore() throws {
+    func event(_ json: String) throws -> Event { try JSONDecoder().decode(Event.self, from: Data(json.utf8)) }
+    let s = Store()
+    var sent: [Command] = []
+    s.connect { sent.append($0) }
+    s.apply(try event(#"{"type":"settings","lang":"vi","theme":"dark","uiScale":100,"offlineLock":false,"contextTokens":8192,"thinking":false,"activeModel":null,"workspace":"default","useDocuments":true,"tools":[{"id":"email","name":"Viết email","about":"x","group":"write","fields":[{"id":"tone","label":"Giọng","hint":"","kind":"choice","options":["Lịch sự"],"required":false}]}]}"#))
+    #expect(s.tools.first?.fields.first?.kind == .choice)
+    s.apply(try event(#"{"type":"library","workspaces":[{"id":"default","name":"Cá nhân","folder":null,"shared":true}],"documents":[{"id":"d","name":"a.pdf","path":"/a.pdf","size":"1 KB","chunks":2,"recording":false}],"conversations":[],"models":[],"tasks":[{"id":3,"title":"Gửi báo giá","assignee":"Lan","due":"","done":false,"author":"Minh"}],"templates":[{"id":"t","name":"Chào","body":"Chào {tên}","blanks":["tên"]}],"members":[{"id":"m","name":"Lan","seen":null}]}"#))
+    #expect(s.workspace?.shared == true && s.tasks.first?.author == "Minh" && s.templates.first?.blanks == ["tên"] && s.members.count == 1)
+    #expect(s.asksDocuments)
+    s.apply(try event(#"{"type":"conversation","id":"1","messages":[{"id":1,"role":"user","content":"x","state":"done","tool":true},{"id":2,"role":"assistant","content":"|a|","state":"done","hasTable":true,"hasTasks":true}]}"#))
+    #expect(!s.asksDocuments && s.messages[1].hasTable && s.messages[1].hasTasks)
+    s.apply(try event(#"{"type":"comparison","old":"a","new":"b","oldName":"cũ","newName":"mới","same":1,"differences":[{"old":[["Giá ",false],["10",true]],"new":null}]}"#))
+    #expect(s.comparison?.differences.first?.old?[1].changed == true && s.comparison?.differences.first?.new == nil)
+    s.apply(try event(#"{"type":"invite","name":"Lan","code":"abcd"}"#))
+    #expect(s.invite?.code == "abcd")
+    s.start(.runTool(id: "email", values: [:]))
+    #expect(sent.isEmpty && s.page == .chat, "chưa có model thì không gửi")
+    func json(_ c: Command) throws -> NSDictionary { try #require(JSONSerialization.jsonObject(with: c.line) as? NSDictionary) }
+    #expect(try json(.openTeam(nil)) == ["cmd": "openTeam", "arg": NSNull()])
+    #expect(try json(.openTeam(.tailscale)) == ["cmd": "openTeam", "arg": "tailscale"])
+    #expect(try json(.saveTemplate(id: nil, name: "a", body: "b")) == ["cmd": "saveTemplate", "arg": ["id": NSNull(), "name": "a", "body": "b"]])
+    #expect(try json(.setTaskDone(id: 3, done: true)) == ["cmd": "setTaskDone", "arg": ["id": 3, "done": true]])
+}
