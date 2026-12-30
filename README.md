@@ -17,6 +17,12 @@
 
 Trên macOS còn có không gian làm việc và hỏi đáp có trích dẫn trên PDF, bản quét, ảnh, ghi âm, Word, Excel, PowerPoint, và ghi âm cuộc họp rồi viết biên bản. Model GGUF đã tải bằng Ollama, LM Studio, Jan, GPT4All, llama.cpp hoặc Hugging Face được tìm thấy và dùng tại chỗ. Giao cho trợ lý một thư mục để đọc, sắp xếp file và tạo Word, Excel; mỗi thay đổi đều hỏi trước và hoàn tác được. Agent và tạo ảnh nằm ở các mốc sau, xem [lộ trình](ROADMAP.md).
 
+## Tải bản dùng thử
+
+Cho máy Mac Apple Silicon, macOS 15 trở lên: tải file DMG ở [trang phát hành](https://github.com/mygear-vn/gearo-for-work/releases), mở ra rồi kéo app vào Applications.
+
+Bản này chưa được Apple công chứng, nên lần mở đầu tiên macOS sẽ chặn. Mở Cài đặt hệ thống, mục Quyền riêng tư & Bảo mật, kéo xuống và bấm Vẫn mở.
+
 ## Chạy từ mã nguồn
 
 Cần Rust 1.95 trở lên. Trên macOS cần thêm Command Line Tools của Xcode có SDK macOS 26 trở lên.

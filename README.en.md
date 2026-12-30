@@ -17,6 +17,12 @@ An AI chat app that runs on your own computer, written in Rust. After one model 
 
 On macOS there are also workspaces and cited answers over PDF, scans, images, recordings, Word, Excel and PowerPoint files, plus meeting recording and minutes. GGUF models already downloaded with Ollama, LM Studio, Jan, GPT4All, llama.cpp or Hugging Face are found and used in place. Give the assistant a folder and it reads and organises files and creates Word and Excel documents, asking before every change, with undo. Agents and images belong to later milestones; see the [roadmap](ROADMAP.md).
 
+## Download the beta
+
+For Apple Silicon Macs on macOS 15 or later: get the DMG from the [releases page](https://github.com/mygear-vn/gearo-for-work/releases), open it and drag the app to Applications.
+
+This build is not notarised by Apple, so macOS blocks the first launch. Open System Settings, Privacy & Security, scroll down and click Open Anyway.
+
 ## Run from source
 
 Requires Rust 1.95 or later. On macOS you also need the Xcode Command Line Tools with the macOS 26 SDK or later.
