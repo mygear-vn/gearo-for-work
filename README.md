@@ -15,7 +15,7 @@
 - Khóa ngoại tuyến: từ chối mọi kết nối ra ngoài.
 - Tiếng Việt và tiếng Anh, nền tối và sáng, cỡ chữ 100–200%.
 
-Trên macOS còn có không gian làm việc và hỏi đáp có trích dẫn trên PDF, bản quét, ảnh, ghi âm, Word, Excel, PowerPoint, và ghi âm cuộc họp rồi viết biên bản. Agent và tạo ảnh nằm ở các mốc sau, xem [lộ trình](ROADMAP.md).
+Trên macOS còn có không gian làm việc và hỏi đáp có trích dẫn trên PDF, bản quét, ảnh, ghi âm, Word, Excel, PowerPoint, và ghi âm cuộc họp rồi viết biên bản. Model GGUF đã tải bằng Ollama, LM Studio, Jan, GPT4All, llama.cpp hoặc Hugging Face được tìm thấy và dùng tại chỗ. Agent và tạo ảnh nằm ở các mốc sau, xem [lộ trình](ROADMAP.md).
 
 ## Chạy từ mã nguồn
 

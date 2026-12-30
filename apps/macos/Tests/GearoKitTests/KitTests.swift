@@ -87,6 +87,7 @@ private let sample = """
     #expect(try json(.send(conversation: nil, text: "a\n\"b\"")) == ["cmd": "send", "arg": ["conversation": NSNull(), "text": "a\n\"b\""]])
     #expect(try json(.change(.offlineLock(true))) == ["cmd": "change", "arg": ["key": "offlineLock", "value": true]])
     #expect(try json(.addRecording(path: "/h.aac", workspace: "w")) == ["cmd": "addRecording", "arg": ["path": "/h.aac", "workspace": "w"]])
+    #expect(try json(.useFound("/m.gguf")) == ["cmd": "useFound", "arg": "/m.gguf"])
     #expect(String(decoding: Command.stop.line, as: UTF8.self) == #"{"cmd":"stop"}"#)
 }
 

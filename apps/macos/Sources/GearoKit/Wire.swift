@@ -80,6 +80,13 @@ public struct CatalogModel: Decodable, Sendable, Identifiable, Equatable {
     public let transfer: Transfer?
 }
 
+/// Model ứng dụng khác đã tải về máy này.
+public struct FoundModel: Decodable, Sendable, Identifiable, Equatable {
+    public let path, name, app, size, note: String
+    public let fits: Bool
+    public var id: String { path }
+}
+
 public struct Status: Decodable, Sendable, Equatable {
     public enum Engine: String, Decodable, Sendable { case stopped, loading, ready }
     public let machine, freeDisk, memoryUsed, memoryTotal, engineText, modelsDir: String
@@ -95,6 +102,8 @@ public struct Status: Decodable, Sendable, Equatable {
     public let writingPart: [Int]?
     public let engines: [EngineOption]
     public let models: [CatalogModel]
+    /// Vừa máy trước, lớn trước.
+    public let found: [FoundModel]
     public let generating: String?
 }
 
@@ -182,7 +191,7 @@ public enum Command: Sendable, Equatable {
     case regenerate(String)
     case deleteConversation(String)
     case download(String), pauseDownload(String), discardDownload(String)
-    case importModel(String), selectModel(String), deleteModel(String)
+    case importModel(String), useFound(String), findModels, selectModel(String), deleteModel(String)
     case selectEngine(String), deleteEngine(String)
     case unload, loadAudit, stop
     case addRecording(path: String, workspace: String)
@@ -208,6 +217,8 @@ public enum Command: Sendable, Equatable {
             case .pauseDownload(let id): ("pauseDownload", id)
             case .discardDownload(let id): ("discardDownload", id)
             case .importModel(let path): ("importModel", path)
+            case .useFound(let path): ("useFound", path)
+            case .findModels: ("findModels", nil)
             case .selectModel(let id): ("selectModel", id)
             case .deleteModel(let id): ("deleteModel", id)
             case .selectEngine(let id): ("selectEngine", id)

@@ -5,7 +5,7 @@ use gfw_core::{Lang, Settings, bytes, ram};
 use gfw_service::bus::{Event, Status};
 use gfw_service::documents::{cites, is_recording, place_text};
 use gfw_service::models::hardware::Hardware;
-use gfw_service::models::select::{Fit, fit};
+use gfw_service::models::select::{Fit, fit, fit_file};
 use gfw_service::models::{Source, catalog};
 use gfw_service::text::{backend_note, engine_text, fit_note, machine};
 use gfw_service::{Engine, Message, ModelRecord, Passage, Phase, Role, Status as Saved, Transfer};
@@ -168,6 +168,17 @@ fn status(s: &Status, settings: &Settings) -> Value {
             })
         })
         .collect();
+    // Vừa máy trước, rồi tới model lớn hơn; danh sách đã xếp theo cỡ.
+    let mut found: Vec<_> = s.found.iter().map(|f| (fit_file(f.size, hw), f)).collect();
+    found.sort_by_key(|(fit, _)| *fit == Fit::TooBig);
+    let found: Vec<Value> = found
+        .into_iter()
+        .map(|(fit, f)| {
+            // Model MoE chạy nhanh hơn cỡ file, nên chỉ cảnh báo khi chắc chắn không vừa.
+            let note = if fit == Fit::TooBig { fit_note(fit, lang) } else { "" };
+            json!({"path": f.path, "name": f.name, "app": f.app, "size": bytes(f.size), "fits": fit != Fit::TooBig, "note": note})
+        })
+        .collect();
     json!({
         "machine": machine(hw, lang),
         "freeDisk": bytes(s.free_disk),
@@ -177,7 +188,7 @@ fn status(s: &Status, settings: &Settings) -> Value {
         },
         "engineText": engine_text(&s.engine, s.engine_memory, lang),
         "engineInstalled": s.engine_installed,
-        "engines": engines, "models": models,
+        "engines": engines, "models": models, "found": found,
         "importing": s.importing, "reading": s.reading, "readingPage": s.reading_page.map(|(done, total)| json!([done, total])),
         "readingTime": s.reading_time.map(|(done, total)| json!([done, total])),
         "writingPart": s.writing_part.map(|(n, total)| json!([n, total])),

@@ -13,9 +13,20 @@ struct Core {
 }
 
 impl Core {
+    /// Thư mục người dùng là một chỗ trống, để kết quả không phụ thuộc máy chạy test.
     fn start(data: &std::path::Path) -> Self {
+        Self::start_at(data, data)
+    }
+
+    fn start_at(data: &std::path::Path, home: &std::path::Path) -> Self {
         let mut child = Command::new(env!("CARGO_BIN_EXE_gearo-core"))
             .env("GEARO_WORK_DATA", data)
+            .env("HOME", home)
+            .env("USERPROFILE", home)
+            .env_remove("HF_HOME")
+            .env_remove("HF_HUB_CACHE")
+            .env_remove("LLAMA_CACHE")
+            .env_remove("OLLAMA_MODELS")
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .spawn()
@@ -204,4 +215,44 @@ fn changes_sent_just_before_closing_are_kept() {
     assert!(s["theme"] == "light" && s["uiScale"] == 119, "{s}");
     assert_eq!(again.until(kind("library"))["workspaces"].as_array().unwrap().len(), 1);
     again.close();
+}
+
+/// Model LM Studio đã tải: thấy ngay khi mở, bấm một lần là thành model đang dùng, gỡ ra thì file còn nguyên.
+#[test]
+fn models_from_other_apps_are_used_in_place() {
+    let (data, home) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let dir = home.path().join(".lmstudio/models/dữ-liệu-test/kho");
+    std::fs::create_dir_all(&dir).unwrap();
+    let file = dir.join("Model-test-Q4.gguf");
+    let text = |s: &str| [&(s.len() as u64).to_le_bytes()[..], s.as_bytes()].concat();
+    let mut head = [&b"GGUF"[..], &3u32.to_le_bytes(), &0u64.to_le_bytes(), &2u64.to_le_bytes()].concat();
+    head.extend([text("general.architecture"), 8u32.to_le_bytes().into(), text("llama")].concat());
+    head.extend([text("llama.context_length"), 4u32.to_le_bytes().into(), 4096u32.to_le_bytes().into()].concat());
+    std::fs::write(&file, head).unwrap();
+    std::fs::OpenOptions::new().write(true).open(&file).unwrap().set_len(60_000_000).unwrap();
+
+    let mut core = Core::start_at(data.path(), home.path());
+    let found = core.until(|v| v["type"] == "status" && v["status"]["found"][0].is_object());
+    let found = &found["status"]["found"][0];
+    assert_eq!((&found["name"], &found["app"]), (&"Model-test-Q4".into(), &"LM Studio".into()));
+    assert_eq!(found["fits"], true);
+
+    // Chỉ nhận đường dẫn lõi đã tự tìm thấy.
+    core.send(r#"{"cmd":"useFound","arg":"/etc/hosts"}"#);
+    core.until(kind("failed"));
+    core.send(&serde_json::json!({"cmd": "useFound", "arg": found["path"]}).to_string());
+    let used = core.until(|v| v["type"] == "settings" && v["activeModel"].is_string());
+    let library = core.until(|v| v["type"] == "library" && v["models"].as_array().unwrap().len() == 1);
+    assert_eq!(library["models"][0]["id"], used["activeModel"]);
+    assert_eq!(library["models"][0]["imported"], true);
+
+    core.send(r#"{"cmd":"findModels"}"#);
+    core.send(&serde_json::json!({"cmd": "deleteModel", "arg": used["activeModel"]}).to_string());
+    // Đã dùng thì không còn trong danh sách tìm thấy; gỡ ra thì hiện lại.
+    core.until(|v| v["type"] == "library" && v["models"].as_array().unwrap().is_empty());
+    core.send(r#"{"cmd":"findModels"}"#);
+    core.send(r#"{"cmd":"change","arg":{"key":"theme","value":"light"}}"#);
+    core.until(|v| v["type"] == "settings" && v["theme"] == "light");
+    assert!(file.is_file(), "file của ứng dụng khác phải còn nguyên");
+    core.close();
 }

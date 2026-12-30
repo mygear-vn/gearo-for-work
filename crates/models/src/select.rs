@@ -77,14 +77,22 @@ fn shared_budget(hw: &Hardware) -> u64 {
 }
 
 pub fn fit(m: &ModelEntry, hw: &Hardware, context: u32) -> Fit {
-    let need = m.estimated_memory(context);
+    fit_size(m.estimated_memory(context), m.active_bytes, hw)
+}
+
+/// Model ngoài danh mục: không biết KV cache và có phải MoE không, nên ước lượng dè dặt theo cỡ file.
+pub fn fit_file(size: u64, hw: &Hardware) -> Fit {
+    fit_size(size + size / 10 + 800_000_000, size, hw)
+}
+
+fn fit_size(need: u64, active: u64, hw: &Hardware) -> Fit {
     let vram = hw.gpu.as_ref().and_then(|g| g.memory).unwrap_or(0) / 10 * 9;
     if need > vram + shared_budget(hw) {
         return Fit::TooBig;
     }
     // Phần không vừa VRAM nằm ở RAM và chạy với tốc độ của RAM.
     let spilled = need.saturating_sub(vram) as f64 / need as f64;
-    let active = m.active_bytes as f64 / 1e9;
+    let active = active as f64 / 1e9;
     let seconds = active * ((1.0 - spilled) / VRAM_BANDWIDTH + spilled / shared_bandwidth(hw));
     if EFFICIENCY / seconds >= COMFORTABLE { Fit::Good } else { Fit::Slow }
 }

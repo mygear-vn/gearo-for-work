@@ -20,6 +20,7 @@ use gfw_core::{Error, Paths, Result, Settings};
 use gfw_inference::llama::{self, LlamaServer};
 use gfw_models::download::{self, Progress, part_path};
 use gfw_models::hardware::{self, Hardware};
+use gfw_models::local::{self, Found, Places};
 use gfw_models::select;
 use gfw_models::{Backend, EngineEntry, ModelEntry, Source, catalog, gguf};
 use gfw_security::net::NetGate;
@@ -83,6 +84,8 @@ pub struct Live {
     pub generation: Option<Generation>,
     pub transfers: HashMap<String, Transfer>,
     pub importing: bool,
+    /// Model ứng dụng khác đã tải về máy, chưa có trong danh sách của Gearo.
+    pub found: Vec<Found>,
     /// Số tài liệu đang chờ đọc.
     pub reading: usize,
     /// (đã xong, tổng số) trang của bản quét đang nhận dạng.
@@ -172,6 +175,12 @@ impl Inner {
 
     fn has_model(&self, id: &str) -> bool {
         self.storage.models().is_ok_and(|l| l.iter().any(|m| m.id == id))
+    }
+
+    /// Model một file nằm đủ trong thư mục của Gearo. Mã băm được kiểm tra khi người dùng bấm dùng.
+    fn copied(&self, m: &ModelEntry) -> bool {
+        let size = std::fs::metadata(self.models_dir().join(&m.file)).map_or(0, |f| f.len());
+        m.parts.is_empty() && size == m.source.size
     }
 
     fn unboosted(&self) -> Vec<String> {
@@ -328,7 +337,9 @@ impl Service {
             let started = files.iter().any(|(_, d)| part_path(d).exists());
             // Gói đã tải xong mà còn nằm đây nghĩa là gói kế tiếp chưa xong.
             // Model nhiều file cũng vậy, cho tới khi nó có trong danh sách đã cài.
-            let waiting = !inner.has_model(id) && files.iter().any(|(_, d)| d.exists());
+            // Đủ dung lượng thì không phải bản tải dở: file được chép sẵn vào đây, `find_models` sẽ thấy.
+            let copied = catalog().model(id).is_some_and(|m| inner.copied(m));
+            let waiting = !copied && !inner.has_model(id) && files.iter().any(|(_, d)| d.exists());
             if started || waiting {
                 let t = Transfer { phase: Phase::Paused, ..progress_of(&files) };
                 inner.live(|l| drop(l.transfers.insert(id.clone(), t)));
@@ -337,7 +348,9 @@ impl Service {
 
         let runtime = tokio::runtime::Builder::new_multi_thread().worker_threads(2).enable_all().build()?;
         runtime.spawn(inner.clone().monitor());
-        Ok(Self { inner, runtime: Some(runtime) })
+        let service = Self { inner, runtime: Some(runtime) };
+        service.find_models();
+        Ok(service)
     }
 
     fn spawn<F: Future<Output = ()> + Send + 'static>(&self, f: impl FnOnce(Arc<Inner>) -> F) {
@@ -578,13 +591,60 @@ impl Service {
         Ok(())
     }
 
+    /// Tìm model ứng dụng khác đã tải về máy này. Chỉ đọc phần đầu file nên xong ngay.
+    pub fn find_models(&self) {
+        self.spawn(|s| async move {
+            let own = s.models_dir();
+            let mut found =
+                tokio::task::spawn_blocking(move || local::find(&Places::standard(own))).await.unwrap_or_default();
+            let own = s.models_dir().canonicalize().unwrap_or_default();
+            found.retain_mut(|f| {
+                let ours = |m: &&ModelEntry| m.files().any(|(file, _)| own.join(file) == f.path);
+                let Some(m) = catalog().models.iter().find(ours) else { return true };
+                // Còn lại là bản tải dở hoặc phần phụ của một model.
+                f.name = format!("{} {}", m.name, m.quantization);
+                own.join(&m.file) == f.path && s.copied(m)
+            });
+            s.live(|l| l.found = found);
+        });
+    }
+
     pub fn import_model(&self, path: PathBuf) {
-        self.inner.live(|l| l.importing = true);
+        self.import(path, None);
+    }
+
+    /// Dùng ngay một model đã tìm thấy.
+    pub fn use_found(&self, path: &Path) -> Result<()> {
+        let found = self.live().found.into_iter().find(|f| f.path == path);
+        let found = found.ok_or_else(|| Error::InvalidFile("not in the list of models found".into()))?;
+        self.import(found.path, Some(found.name));
+        Ok(())
+    }
+
+    /// `name` có khi người dùng bấm dùng một model tìm thấy: lấy tên đó và chọn luôn.
+    fn import(&self, path: PathBuf, name: Option<String>) {
+        if std::mem::replace(&mut lock(&self.inner.live).importing, true) {
+            return;
+        }
+        self.inner.live(|_| {});
         self.spawn(|s| async move {
             let r = tokio::task::spawn_blocking(move || inspect_import(&path)).await;
-            let r = r.map_err(|e| Error::InvalidFile(e.to_string())).flatten().and_then(|m| {
-                s.storage.save_model(&m)?;
-                s.audit("model.imported", &format!("{} sha256 {}", m.name, m.sha256));
+            let r = r.map_err(|e| Error::InvalidFile(e.to_string())).flatten().and_then(|mut m| {
+                let chosen = name.is_some();
+                if catalog().model(&m.id).is_none() {
+                    m.name = name.unwrap_or(m.name);
+                }
+                // File trong thư mục của Gearo thì Gearo quản lý, xóa model là xóa file.
+                m.imported = !s.models_dir().canonicalize().is_ok_and(|d| m.path.starts_with(d));
+                if s.has_model(&m.id) && !s.storage.models()?.iter().any(|old| old.id == m.id && old.imported) {
+                    // Gearo đã tự tải đúng model này; giữ bản của Gearo.
+                } else {
+                    s.storage.save_model(&m)?;
+                    s.audit("model.imported", &format!("{} sha256 {}", m.name, m.sha256));
+                }
+                if chosen {
+                    return s.update_settings(|c| c.active_model = Some(m.id)).map(drop);
+                }
                 s.select_if_none(&m.id)
             });
             s.live(|l| {
@@ -855,11 +915,25 @@ fn inspect_import(path: &Path) -> Result<ModelRecord> {
     if info.architecture.contains("bert") {
         return Err(Error::InvalidFile("this is an embedding model, not a chat model".into()));
     }
+    let size = std::fs::metadata(&path)?.len();
     let sha256 = download::sha256_file(&path)?;
+    // Đúng từng byte với một model trong danh mục thì đã biết tên và giấy phép.
+    if let Some(m) = catalog().models.iter().find(|m| m.source.sha256 == sha256 && m.parts.is_empty()) {
+        return Ok(ModelRecord {
+            id: m.id.clone(),
+            name: format!("{} {}", m.name, m.quantization),
+            path,
+            size,
+            sha256,
+            license: m.license.clone(),
+            imported: true,
+            context_max: m.context_max,
+        });
+    }
     Ok(ModelRecord {
         id: format!("local-{}", &sha256[..16]),
         name: stem,
-        size: std::fs::metadata(&path)?.len(),
+        size,
         path,
         sha256,
         license: String::new(),

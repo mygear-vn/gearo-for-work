@@ -4,6 +4,7 @@ pub mod download;
 pub mod engine;
 pub mod gguf;
 pub mod hardware;
+pub mod local;
 pub mod select;
 
 use serde::Deserialize;

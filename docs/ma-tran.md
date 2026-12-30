@@ -16,6 +16,7 @@ Cập nhật 29/12/2026. PASS nghĩa là đã chạy thật và quan sát đư�
 | Ghi âm: nhận dạng tiếng Việt, mốc phút giây, tiến độ, dừng | PASS với giọng đọc máy; cuộc họp thật CHƯA KIỂM THỬ | Chưa làm | Chưa làm | Chưa làm |
 | Biên bản từ ghi âm, có trích dẫn | PASS qua lõi với Gemma 4 E4B và dữ liệu test, gồm bấm nút trong app | Chưa làm | Chưa làm | Chưa làm |
 | Ghi âm trong app: ghi, tạm dừng, lưu, còn bản ghi khi app tắt đột ngột | PASS với file test đóng vai micro; micro thật CHƯA KIỂM THỬ | Chưa làm | Chưa làm | Chưa làm |
+| Tìm và dùng model của ứng dụng khác | PASS với kho Ollama và LM Studio dựng lại, model thật; Jan, GPT4All CHƯA KIỂM THỬ | Lõi có, giao diện chưa | Lõi có, giao diện chưa | Chưa có giao diện |
 | Kéo thả file, hộp chọn file, tạo và xóa không gian bằng chuột | CHƯA KIỂM THỬ | | | |
 | Hệ điều hành chặn mạng của engine | PASS | Chưa làm | Chưa làm | Chưa làm |
 | Nền tối và sáng | PASS | CHƯA KIỂM THỬ | CHƯA KIỂM THỬ | Chưa có giao diện |

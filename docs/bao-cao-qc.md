@@ -130,3 +130,12 @@ Máy Apple M1, 16 GB, macOS 27.0. Bản đóng gói tạm có file test đóng v
 - Đang ghi, đo 20 giây bằng `top`: 2,5% CPU, 48 MB.
 - Test tự động: từ chối quyền, không có micro, bản ghi rỗng, micro đổi 48 kHz sang 16 kHz bốn kênh, mất micro, micro im hẳn, trùng tên file.
 - CHƯA KIỂM THỬ: micro thật, hộp hỏi quyền, rút tai nghe, đậy nắp máy, ổ đĩa đầy giữa lúc ghi, cuộc họp dài thật. Cách thử: [thu-tay.md](thu-tay.md).
+
+## Dùng model có sẵn (30/12/2026)
+
+Máy Apple M1, 16 GB, macOS 27.0. Kho Ollama và LM Studio dựng lại đúng cấu trúc thư mục, bên trong là model thật.
+
+- Bấm trong app với dữ liệu trống: màn hình đầu đề nghị Gemma 4 E4B của Ollama; bấm Dùng model này rồi hỏi, trả lời đúng. Trang Models hiện thêm Qwen3 0.6B của LM Studio và không mời tải lại Gemma 4 E4B.
+- Test tự động: liên kết của Hugging Face, liên kết vòng, file hỏng, manifest trỏ ra ngoài kho, model tìm kiếm, model chia nhiều file; gỡ khỏi danh sách thì file còn nguyên.
+- File danh mục chép sẵn vào thư mục model của Gearo: tìm thấy và dùng được, thử qua lõi.
+- CHƯA KIỂM THỬ: Ollama, LM Studio, Jan, GPT4All cài thật.

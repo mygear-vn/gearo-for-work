@@ -9,6 +9,7 @@ use crate::{Engine, Inner, Phase, Service, Transfer, lock};
 use gfw_core::{Error, Lang, Paths, Result, Settings, ThemeChoice};
 use gfw_models::catalog;
 use gfw_models::hardware::Hardware;
+use gfw_models::local::Found;
 use gfw_storage::{AuditEntry, Conversation, Document, Message, ModelRecord, Passage, Workspace};
 use serde::Deserialize;
 use std::collections::HashMap;
@@ -46,6 +47,10 @@ pub enum Command {
     PauseDownload(String),
     DiscardDownload(String),
     ImportModel(PathBuf),
+    /// Dùng ngay một model đã tìm thấy trên máy, theo đường dẫn trong `Status::found`.
+    UseFound(PathBuf),
+    /// Tìm lại model ứng dụng khác đã tải.
+    FindModels,
     SelectModel(String),
     DeleteModel(String),
     SelectEngine(String),
@@ -102,6 +107,8 @@ impl Command {
             | Self::Download(_)
             | Self::PauseDownload(_)
             | Self::ImportModel(_)
+            | Self::UseFound(_)
+            | Self::FindModels
             | Self::Unload
             | Self::LoadAudit
             | Self::ExportAudit(_)
@@ -178,6 +185,8 @@ pub struct Status {
     pub memory_total: u64,
     pub transfers: HashMap<String, Transfer>,
     pub importing: bool,
+    /// Model ứng dụng khác đã tải về máy, chưa có trong danh sách của Gearo.
+    pub found: Vec<Found>,
     /// Số tài liệu đang chờ đọc.
     pub reading: usize,
     /// (đã xong, tổng số) trang của bản quét đang nhận dạng.
@@ -355,6 +364,11 @@ fn run(service: &Service, s: &Shared, events: &mpsc::Sender<Event>, command: Com
             Ok(())
         }
         Command::DiscardDownload(id) => service.discard_download(&id),
+        Command::UseFound(path) => service.use_found(&path),
+        Command::FindModels => {
+            service.find_models();
+            Ok(())
+        }
         Command::ImportModel(path) => {
             service.import_model(path);
             Ok(())
@@ -426,6 +440,8 @@ struct Pump {
     open: Option<Option<String>>,
     /// (tin đang viết, số byte đã gửi, đang suy luận, số tin bị lược)
     text: Option<(i64, usize, bool, usize)>,
+    /// Đường dẫn các model đã có trong danh sách, đọc ở `revision` nào.
+    listed: Option<(u64, Vec<PathBuf>)>,
 }
 
 impl Pump {
@@ -436,6 +452,18 @@ impl Pump {
             }
             std::thread::sleep(FLUSH);
         }
+    }
+
+    /// Bỏ các model đã thêm vào danh sách. Hàm `step` chạy rất dày khi đang trả lời nên chỉ đọc lại khi dữ liệu đổi.
+    fn unlisted(&mut self, inner: &Inner, mut found: Vec<Found>, revision: u64) -> Vec<Found> {
+        if !found.is_empty() {
+            if self.listed.as_ref().is_none_or(|(r, _)| *r != revision) {
+                let paths = inner.storage.models().unwrap_or_default().into_iter();
+                self.listed = Some((revision, paths.map(|m| m.path.canonicalize().unwrap_or(m.path)).collect()));
+            }
+            found.retain(|f| self.listed.as_ref().is_none_or(|(_, l)| !l.contains(&f.path)));
+        }
+        found
     }
 
     fn step(&mut self, inner: &Inner, s: &Shared, tx: &mpsc::Sender<Event>) -> std::result::Result<(), ()> {
@@ -470,6 +498,7 @@ impl Pump {
             engine: live.engine,
             transfers: live.transfers,
             importing: live.importing,
+            found: self.unlisted(inner, live.found, live.revision),
             reading: live.reading,
             reading_page: live.reading_page,
             reading_time: live.reading_time,

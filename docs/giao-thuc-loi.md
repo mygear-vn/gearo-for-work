@@ -24,6 +24,8 @@ Thư mục dữ liệu chỉ mở được bởi một lõi; lõi thứ hai tr�
 | `stop` | không có; đi thẳng, không xếp hàng |
 | `download`, `pauseDownload`, `discardDownload` | id của model hoặc engine |
 | `importModel` | đường dẫn file GGUF |
+| `useFound` | `path` của một mục trong `status.found`; kiểm tra file rồi chọn làm model đang dùng |
+| `findModels` | không có; tìm lại model ứng dụng khác đã tải. Lõi tự tìm một lần khi mở |
 | `selectModel`, `deleteModel`, `selectEngine`, `deleteEngine` | id |
 | `unload`, `loadAudit` | không có |
 | `exportAudit` | đường dẫn file CSV sẽ ghi |
@@ -44,7 +46,7 @@ Giao diện phải hỏi người dùng trước khi gửi `download`, `deleteMo
 | `type` | Nội dung |
 |---|---|
 | `settings` | Mọi cài đặt; kèm `status` khi câu chữ đổi theo |
-| `status` | Máy, bộ nhớ, engine, danh mục model, tiến độ tải. `reading`: số file đang chờ; `readingPage`: `[đã xong, tổng số]` trang của bản quét đang nhận dạng, hoặc null; `readingTime`: `[đã nghe, độ dài]` tính theo giây của bản ghi âm; `writingPart`: `[phần, tổng số]` khi viết biên bản từ bản ghi dài |
+| `status` | Máy, bộ nhớ, engine, danh mục model, tiến độ tải. `found`: model ứng dụng khác đã tải (`path`, `name`, `app`, `size`, `fits`, `note`); `reading`: số file đang chờ; `readingPage`: `[đã xong, tổng số]` trang của bản quét đang nhận dạng, hoặc null; `readingTime`: `[đã nghe, độ dài]` tính theo giây của bản ghi âm; `writingPart`: `[phần, tổng số]` khi viết biên bản từ bản ghi dài |
 | `document` | Chữ đã đọc được của tài liệu: `id`, `name`, `parts` gồm `place` và `text` |
 | `library` | `workspaces`, `documents` và `conversations` của không gian đang mở, `models` đã có trên máy |
 | `conversation` | `id` và toàn bộ `messages` của cuộc đang mở. `sources` của tin: null khi không hỏi tài liệu, rỗng khi không tìm thấy |

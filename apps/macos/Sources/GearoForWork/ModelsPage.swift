@@ -81,16 +81,22 @@ struct SetupView: View {
             let engine = store.engine
             let model = s.models.first(where: \.suggested)
             let needsModel = store.models.isEmpty
+            let found = needsModel ? s.found.first(where: \.fits) : nil
             VStack(alignment: .leading, spacing: 16) {
                 Text(store.t("Cài AI vào máy này", "Set up AI on this Mac")).font(.largeTitle.bold()).accessibilityAddTraits(.isHeader)
-                Text(store.t("Tải một lần, sau đó dùng được khi không có Internet. Nội dung trò chuyện không rời khỏi máy.",
-                    "Download once, then use it without the Internet. Your chats do not leave this Mac."))
+                Text(found == nil
+                    ? store.t("Tải một lần, sau đó dùng được khi không có Internet. Nội dung trò chuyện không rời khỏi máy.",
+                        "Download once, then use it without the Internet. Your chats do not leave this Mac.")
+                    : store.t("Máy đã có model nên không phải tải lại. Nội dung trò chuyện không rời khỏi máy.",
+                        "This Mac already has a model, so there is nothing to download again. Your chats do not leave this Mac."))
                 Text(s.machine + ". " + store.t("Ổ đĩa còn trống \(s.freeDisk).", "\(s.freeDisk) of disk space free.")).foregroundStyle(.secondary)
                 let running = moving(s)
                 if engine == nil {
                     Text(store.t("Chưa có bộ chạy AI cho máy này.", "There is no AI engine for this computer yet."))
                 } else if !running.isEmpty {
                     ForEach(running, id: \.0) { TransferRow(id: $0.0, name: $0.1, transfer: $0.2) }
+                } else if let found {
+                    ready(found, s, engine)
                 } else if needsModel, model == nil {
                     Text(store.t("Máy không đủ RAM hoặc dung lượng cho các model có sẵn. Hãy giải phóng ổ đĩa rồi mở lại ứng dụng.",
                         "There is not enough memory or disk space for the available models. Free up space and reopen the app."))
@@ -119,6 +125,31 @@ struct SetupView: View {
         }
     }
 
+    /// Máy đã có model do ứng dụng khác tải: dùng luôn, chỉ tải bộ chạy nếu còn thiếu.
+    @ViewBuilder private func ready(_ f: FoundModel, _ s: Status, _ engine: EngineOption?) -> some View {
+        GroupBox {
+            VStack(alignment: .leading, spacing: 4) {
+                Text(store.t("Đã có sẵn trên máy: ", "Already on this Mac: ") + f.name).font(.headline)
+                Text(store.t("\(f.size), tải bởi \(f.app). File ở nguyên chỗ cũ.", "\(f.size), downloaded by \(f.app). It stays where it is.")).foregroundStyle(.secondary)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading).padding(8)
+        }
+        HStack {
+            if s.importing {
+                ProgressView().controlSize(.small).accessibilityHidden(true)
+                Text(store.t("Đang kiểm tra file…", "Checking the file…"))
+            } else {
+                Button(store.t("Dùng model này", "Use this model")) { store.send(.useFound(f.path)) }
+                    .buttonStyle(.borderedProminent).tint(.brand).keyboardShortcut(.defaultAction)
+                Button(store.t("Chọn model khác", "Choose another model")) { store.page = .models }
+            }
+        }
+        .controlSize(.large)
+        if !s.engineInstalled, let engine {
+            Text(store.t("Sau đó cần tải bộ chạy AI (\(engine.size)).", "After that you need the AI engine (\(engine.size)).")).foregroundStyle(.secondary)
+        }
+    }
+
     private func moving(_ s: Status) -> [(String, String, Transfer)] {
         s.engines.compactMap { e in e.transfer.map { (e.id, store.t("Bộ chạy AI", "AI engine"), $0) } }
             + s.models.compactMap { m in m.transfer.map { (m.id, m.name, $0) } }
@@ -137,6 +168,16 @@ struct ModelsPage: View {
                 engine(s)
                 if !store.models.isEmpty {
                     Section(store.t("Đã có trên máy", "On this Mac")) { ForEach(store.models) { installed($0, s) } }
+                }
+                if !s.found.isEmpty {
+                    Section {
+                        ForEach(s.found) { found($0, s) }
+                    } header: {
+                        Text(store.t("Tìm thấy trên máy", "Found on this Mac"))
+                    } footer: {
+                        Text(store.t("Gearo dùng thẳng file này, không sao chép. Xóa model trong ứng dụng kia thì Gearo cũng không dùng được nữa.",
+                            "Gearo uses these files in place without copying them. Deleting a model in the other app removes it from Gearo too."))
+                    }
                 }
                 Section {
                     ForEach(s.models.filter { m in !store.models.contains { $0.id == m.id } }) { available($0) }
@@ -160,6 +201,7 @@ struct ModelsPage: View {
         .formStyle(.grouped)
         .animation(Motion.page, value: store.models)
         .navigationTitle("Models")
+        .onAppear { store.send(.findModels) }
         .asksBeforeDownload($request, store: store)
         .fileImporter(isPresented: $importing, allowedContentTypes: [.init(filenameExtension: "gguf") ?? .data]) { r in
             if case .success(let url) = r { store.send(.importModel(url.path)) }
@@ -211,6 +253,18 @@ struct ModelsPage: View {
                 e.failed ? store.t("lần thử trước không chạy được", "did not work last time") : nil,
             ].compactMap(\.self).joined(separator: ", "))
         }
+    }
+
+    private func found(_ f: FoundModel, _ s: Status) -> some View {
+        LabeledContent {
+            Button(s.importing ? store.t("Đang kiểm tra…", "Checking…") : store.t("Dùng", "Use")) { store.send(.useFound(f.path)) }
+                .disabled(s.importing || s.generating != nil).accessibilityLabel(store.t("Dùng \(f.name)", "Use \(f.name)"))
+        } label: {
+            Text(f.name)
+            Text("\(f.app), \(f.size)")
+            if !f.note.isEmpty { Label(f.note, systemImage: "exclamationmark.triangle").foregroundStyle(.orange) }
+        }
+        .help(f.path)
     }
 
     @ViewBuilder private func installed(_ m: InstalledModel, _ s: Status) -> some View {
