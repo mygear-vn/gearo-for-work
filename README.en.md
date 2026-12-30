@@ -19,7 +19,7 @@ On macOS there are also workspaces and cited answers over PDF, scans, images, re
 
 ## Run from source
 
-Requires Rust 1.95 or later and the Xcode Command Line Tools.
+Requires Rust 1.95 or later. On macOS you also need the Xcode Command Line Tools with the macOS 26 SDK or later.
 
 macOS 15 or later on Apple Silicon. Builds the app into `dist` (ad hoc signature, not notarised):
 
@@ -34,6 +34,10 @@ cargo run --release -p gfw-desktop
 ```
 
 Set `GEARO_WORK_DATA` to an empty folder to try the app without touching real data.
+
+## Contributing
+
+See [CONTRIBUTING.md](CONTRIBUTING.md#english). Report security problems privately as described in [SECURITY.md](SECURITY.md).
 
 ## Licence
 

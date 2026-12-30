@@ -19,7 +19,7 @@ Trên macOS còn có không gian làm việc và hỏi đáp có trích dẫn tr
 
 ## Chạy từ mã nguồn
 
-Cần Rust 1.95 trở lên và Command Line Tools của Xcode.
+Cần Rust 1.95 trở lên. Trên macOS cần thêm Command Line Tools của Xcode có SDK macOS 26 trở lên.
 
 macOS 15 trở lên, máy Apple Silicon. Đóng gói vào `dist` (ký tạm, chưa công chứng với Apple):
 
@@ -57,7 +57,7 @@ cargo run --release -p gfw-service --example qc -- /tmp/gearo-qc run
 
 ## Tài liệu
 
-[PRD](docs/PRD.md) · [Kiến trúc](ARCHITECTURE.md) · [Giao thức của lõi](docs/giao-thuc-loi.md) · [Bố cục và chuyển động](docs/chuyen-dong.md) · [Bảo mật](SECURITY.md) · [Lộ trình](ROADMAP.md) · [Ma trận](docs/ma-tran.md) · [Báo cáo QC](docs/bao-cao-qc.md) · [Hướng dẫn thử tay](docs/thu-tay.md) · [Quyết định kỹ thuật](docs/adr/)
+[PRD](docs/PRD.md) · [Kiến trúc](ARCHITECTURE.md) · [Giao thức của lõi](docs/giao-thuc-loi.md) · [Bố cục và chuyển động](docs/chuyen-dong.md) · [Đóng góp](CONTRIBUTING.md) · [Bảo mật](SECURITY.md) · [Lộ trình](ROADMAP.md) · [Ma trận](docs/ma-tran.md) · [Báo cáo QC](docs/bao-cao-qc.md) · [Hướng dẫn thử tay](docs/thu-tay.md) · [Quyết định kỹ thuật](docs/adr/)
 
 ## Giấy phép
 
