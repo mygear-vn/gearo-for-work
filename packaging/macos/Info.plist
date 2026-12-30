@@ -5,6 +5,7 @@
   <key>CFBundleName</key><string>Gearo for Work</string>
   <key>CFBundleDisplayName</key><string>MYGEAR Gearo for Work</string>
   <key>CFBundleExecutable</key><string>gearo-for-work</string>
+  <key>CFBundleIconFile</key><string>Gearo.icns</string>
   <key>CFBundlePackageType</key><string>APPL</string>
   <key>CFBundleShortVersionString</key><string>@VERSION@</string>
   <key>CFBundleVersion</key><string>@VERSION@</string>

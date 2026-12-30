@@ -2405,7 +2405,7 @@ dependencies = [
 
 [[package]]
 name = "gfw-core"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "serde",
  "thiserror 2.0.27",
@@ -2413,7 +2413,7 @@ dependencies = [
 
 [[package]]
 name = "gfw-desktop"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "chrono",
  "gfw-core",
@@ -2426,7 +2426,7 @@ dependencies = [
 
 [[package]]
 name = "gfw-documents"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "calamine",
  "gfw-core",
@@ -2439,7 +2439,7 @@ dependencies = [
 
 [[package]]
 name = "gfw-host"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "gfw-core",
  "gfw-service",
@@ -2452,7 +2452,7 @@ dependencies = [
 
 [[package]]
 name = "gfw-inference"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "futures-util",
  "gfw-core",
@@ -2468,7 +2468,7 @@ dependencies = [
 
 [[package]]
 name = "gfw-models"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "flate2",
  "futures-util",
@@ -2488,7 +2488,7 @@ dependencies = [
 
 [[package]]
 name = "gfw-security"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "gfw-core",
  "reqwest 0.13.5",
@@ -2498,7 +2498,7 @@ dependencies = [
 
 [[package]]
 name = "gfw-service"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "gfw-core",
  "gfw-documents",
@@ -2519,7 +2519,7 @@ dependencies = [
 
 [[package]]
 name = "gfw-storage"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "gfw-core",
  "rusqlite",

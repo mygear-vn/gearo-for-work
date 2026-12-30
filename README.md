@@ -4,7 +4,7 @@
 
 [English](README.en.md)
 
-**Trạng thái: beta kỹ thuật, 0.1.0.** Mới thử trên macOS Apple Silicon (M1, macOS 27). Linux chưa thử, giao diện Windows chưa viết. Xem [ma trận nền tảng](docs/ma-tran.md).
+**Trạng thái: beta kỹ thuật, 0.1.1.** Mới thử trên macOS Apple Silicon (M1, macOS 27). Linux chưa thử, giao diện Windows chưa viết. Xem [ma trận nền tảng](docs/ma-tran.md).
 
 ## Có gì trong bản này
 
@@ -63,7 +63,7 @@ cargo run --release -p gfw-service --example qc -- /tmp/gearo-qc run
 
 ## Tài liệu
 
-[PRD](docs/PRD.md) · [Kiến trúc](ARCHITECTURE.md) · [Giao thức của lõi](docs/giao-thuc-loi.md) · [Bố cục và chuyển động](docs/chuyen-dong.md) · [Đóng góp](CONTRIBUTING.md) · [Bảo mật](SECURITY.md) · [Lộ trình](ROADMAP.md) · [Ma trận](docs/ma-tran.md) · [Báo cáo QC](docs/bao-cao-qc.md) · [Hướng dẫn thử tay](docs/thu-tay.md) · [Quyết định kỹ thuật](docs/adr/)
+[PRD](docs/PRD.md) · [Kiến trúc](ARCHITECTURE.md) · [Giao thức của lõi](docs/giao-thuc-loi.md) · [Bố cục và chuyển động](docs/chuyen-dong.md) · [Đóng góp](CONTRIBUTING.md) · [Bảo mật](SECURITY.md) · [Lộ trình](ROADMAP.md) · [Ma trận](docs/ma-tran.md) · [Báo cáo QC](docs/bao-cao-qc.md) · [Hướng dẫn thử tay](docs/thu-tay.md) · [Phát hành](docs/phat-hanh.md) · [Quyết định kỹ thuật](docs/adr/)
 
 ## Giấy phép
 

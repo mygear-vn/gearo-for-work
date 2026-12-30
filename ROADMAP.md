@@ -15,4 +15,4 @@
 2. Giao diện WinUI 3 dùng lại `gearo-core`; cần máy Windows để viết và thử.
 3. Biên dịch và chạy trên Linux x64 và ARM64 (GB10), thử engine CUDA và Vulkan, chặn mạng engine bằng cơ chế của hệ điều hành.
 4. Thêm [chuyển động chung](docs/chuyen-dong.md) vào giao diện GPUI trên Linux.
-5. Biểu tượng ứng dụng; chữ ký và công chứng của Apple (cần tài khoản nhà phát triển trả phí).
+5. Chữ ký và công chứng của Apple: kịch bản đã có, còn thiếu tài khoản nhà phát triển trả phí, xem [phát hành](docs/phat-hanh.md).

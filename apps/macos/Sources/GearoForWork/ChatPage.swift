@@ -71,6 +71,7 @@ private struct Welcome: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
+            GearoIcon(pose: .hello, size: 64)
             Text(store.t("Bạn đang cần làm gì?", "What are you working on?")).font(.largeTitle.bold()).accessibilityAddTraits(.isHeader)
             Text(store.t("Model chạy trên máy này. Nội dung trò chuyện không rời khỏi máy.", "The model runs on this Mac. Your chats do not leave it."))
                 .foregroundStyle(.secondary)
@@ -201,7 +202,10 @@ private struct Answer: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text(item.model ?? "Gearo").font(.callout).foregroundStyle(.secondary)
+            HStack(spacing: 6) {
+                if live, waiting == nil { GearoIcon(pose: .speaking, size: 24) }
+                Text(item.model ?? "Gearo").font(.callout).foregroundStyle(.secondary)
+            }
             .frame(minHeight: 24, alignment: .leading)
             if live, store.dropped > 0 {
                 Text(store.t("Cuộc trò chuyện dài hơn ngữ cảnh, \(store.dropped) tin cũ nhất không được dùng.",
@@ -211,7 +215,7 @@ private struct Answer: View {
             if let steps = item.steps, !steps.isEmpty { StepsView(item: item, steps: steps) }
             if let waiting {
                 HStack(spacing: 8) {
-                    ProgressView().controlSize(.small).accessibilityHidden(true)
+                    GearoIcon(pose: store.thinking ? .thinking : .reading, size: 32)
                     Text(waiting).foregroundStyle(.secondary).contentTransition(.opacity)
                 }
                 .transition(.rise)

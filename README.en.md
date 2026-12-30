@@ -4,7 +4,7 @@ An AI chat app that runs on your own computer, written in Rust. After one model 
 
 [Tiếng Việt](README.md)
 
-**Status: technical beta, 0.1.0.** Tested only on macOS with Apple Silicon (M1, macOS 27). Linux is untested and the Windows interface is not written yet. See the [platform matrix](docs/ma-tran.md) (in Vietnamese).
+**Status: technical beta, 0.1.1.** Tested only on macOS with Apple Silicon (M1, macOS 27). Linux is untested and the Windows interface is not written yet. See the [platform matrix](docs/ma-tran.md) (in Vietnamese).
 
 ## In this version
 

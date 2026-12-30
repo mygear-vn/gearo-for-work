@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="vi">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Gearo for Work · macOS</title>
+<style>
+*{box-sizing:border-box}
+body{font:16px system-ui;margin:auto;padding:6vw 20px;max-width:960px;background:#201e1b;color:#f8fafc;--panel:#302d28;--accent:#92c9c5}
+body.light{background:#f5efe3;color:#171b23;--panel:white;--accent:#ae2112}
+header,nav,section{display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+header{margin-bottom:36px;gap:4vw}
+header>img{width:min(240px,60vw)}
+h1{font-size:clamp(32px,5vw,58px);letter-spacing:-.05em;margin:8px 0 22px}
+small{color:var(--accent);font-weight:650;letter-spacing:.13em}
+button{background:var(--panel);color:inherit;border:1px solid #85889066;border-radius:12px;padding:10px 16px;font:inherit;cursor:pointer}
+button:hover{border-color:var(--accent)}
+section{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(240px,100%),1fr))}
+figure{background:var(--panel);border-radius:22px;text-align:center;margin:0;padding:20px 0 24px}
+figure img{width:128px;margin-bottom:10px}
+</style>
+<header><img src="Gearo.png" alt="Gearo"><div><small>macOS &nbsp; / &nbsp; MYGEAR</small>
+<h1>Gearo for Work</h1>
+<nav><button onclick="document.body.classList.toggle('light')">Đổi nền</button>
+<button onclick="location.reload()">Phát lại</button></nav></div></header>
+<section></section>
+<script>
+const dir='../apps/macos/Sources/GearoForWork/Mascots/'
+for(const [id,name] of Object.entries({hello:'Xin chào',reading:'Đang đọc',thinking:'Đang suy luận',speaking:'Đang trả lời',success:'Hoàn tất',attention:'Cần chú ý'})){
+  document.querySelector('section').insertAdjacentHTML('beforeend',
+    '<figure><img alt="" src="'+dir+id+'.png"><figcaption>'+name+'</figcaption></figure>')
+}
+</script>
+</html>

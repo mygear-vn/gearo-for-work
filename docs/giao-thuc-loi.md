@@ -4,7 +4,7 @@
 
 ## Vòng đời
 
-1. Dòng đầu tiên lõi gửi là `{"type":"hello","protocol":2,"version":"0.1.0"}`. `protocol` khác số mình biết thì giao diện phải báo lỗi và dừng.
+1. Dòng đầu tiên lõi gửi là `{"type":"hello","protocol":2,"version":"0.1.1"}`. `protocol` khác số mình biết thì giao diện phải báo lỗi và dừng.
 2. Lõi gửi ngay `settings`, `status`, `library`.
 3. Giao diện đóng stdin khi muốn thoát, rồi đợi lõi kết thúc. Lõi làm nốt các lệnh đổi và xóa đã nhận, ghi nốt câu trả lời dở và tắt engine; lệnh gửi tin, tải và thêm tài liệu còn xếp hàng thì bị bỏ. Giao diện sập cũng làm stdin đóng.
 4. Lõi kết thúc khi stdin còn mở nghĩa là nó đã sập: giữ nguyên màn hình, cho người dùng khởi động lại. Engine được một tiến trình canh tắt theo.

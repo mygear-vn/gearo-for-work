@@ -1,5 +1,7 @@
 #!/bin/bash
 # Đóng gói bản phát hành macOS thành file DMG và SHA-256 trong dist/release.
+# Có GEARO_SIGN_IDENTITY thì ký thật, gửi Apple công chứng và gắn kết quả vào DMG. Mật khẩu nằm trong
+# Keychain, lưu một lần bằng: xcrun notarytool store-credentials gearo-notary
 # Lấy mã từ commit đang đứng, không lấy thay đổi chưa commit và không để lọt đường dẫn của máy dựng.
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -17,4 +19,13 @@ if grep -rqaF "$HOME" "$app"; then echo "Bản đóng gói còn chứa $HOME" >&
 ln -s /Applications "$work/dmg/Applications"
 mkdir -p dist/release
 hdiutil create -quiet -ov -fs HFS+ -format UDZO -volname "Gearo for Work $version" -srcfolder "$work/dmg" "dist/release/$name"
+if [ -n "${GEARO_SIGN_IDENTITY:-}" ]; then
+  codesign --timestamp --sign "$GEARO_SIGN_IDENTITY" "dist/release/$name"
+  xcrun notarytool submit "dist/release/$name" --keychain-profile "${GEARO_NOTARY_PROFILE:-gearo-notary}" --wait
+  # Apple từ chối thì chưa có gì để gắn, và lệnh dưới dừng kịch bản.
+  xcrun stapler staple "dist/release/$name"
+  spctl --assess --type open --context context:primary-signature --verbose "dist/release/$name"
+else
+  echo "Bản ký tạm: macOS sẽ chặn lần mở đầu tiên." >&2
+fi
 (cd dist/release && shasum -a 256 "$name" | tee "$name.sha256")
