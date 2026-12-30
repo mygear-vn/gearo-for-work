@@ -121,6 +121,20 @@ pub fn compare(old: &str, new: &str) -> Comparison {
     out
 }
 
+/// Từng chỗ sửa `(cũ, mới)` theo từ, không tính khoảng trắng.
+pub fn edits(old: &str, new: &str) -> Vec<(String, String)> {
+    let words = |t: &str| t.split_whitespace().map(String::from).collect::<Vec<_>>();
+    let (a, b) = (words(old), words(new));
+    let mut out = vec![];
+    for op in capture_diff_slices(Algorithm::Myers, &a, &b) {
+        let (tag, from, to) = op.as_tag_tuple();
+        if tag != similar::DiffTag::Equal {
+            out.push((a[from].join(" "), b[to].join(" ")));
+        }
+    }
+    out
+}
+
 /// Bản chữ của phần so sánh, để đưa cho model hoặc lưu thành Word.
 pub fn as_markdown(c: &Comparison, labels: [&str; 5]) -> String {
     let [changed, was, now, removed, added] = labels;

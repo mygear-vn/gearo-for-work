@@ -12,6 +12,7 @@ use gfw_core::{Error, Result};
 use gfw_storage::{Member, ModelRecord};
 use sha2::{Digest, Sha256};
 use std::sync::Arc;
+use std::time::Duration;
 use tokio_util::sync::CancellationToken;
 
 pub use link::Route;
@@ -174,6 +175,22 @@ impl Inner {
         model.filter(|_| self.engine_exe().is_some()).ok_or(Error::HostNotReady)
     }
 
+    /// Gọi thử chính địa chỉ sắp đưa cho mọi người. cloudflared báo đã nối không có nghĩa là tên miền đã chạy.
+    async fn reachable(&self, url: &str) -> Result<()> {
+        let host = url.trim_start_matches("https://").to_string();
+        // Hỏi tên miền quá sớm thì máy nhớ câu trả lời "không có" thêm một phút.
+        let mut pause = Duration::from_secs(6);
+        for _ in 0..8 {
+            tokio::time::sleep(pause).await;
+            pause = Duration::from_secs(15);
+            let (client, at) = self.gate.client(&format!("{url}/api/me"), std::slice::from_ref(&host))?;
+            if client.get(at).send().await.is_ok_and(|r| r.status() == 401) {
+                return Ok(());
+            }
+        }
+        Err(Error::TunnelUnreachable)
+    }
+
     /// Chạy tới khi đường nối hỏng. Bị hủy thì máy chủ và tiến trình nối đều dừng theo.
     async fn host_team(self: &Arc<Self>, route: Route, cancel: &CancellationToken) -> Result<()> {
         let listener = tokio::net::TcpListener::bind((std::net::Ipv4Addr::LOCALHOST, 0)).await?;
@@ -188,6 +205,13 @@ impl Inner {
             .await
             .map_err(|_| Error::Link("timeout".into()))??;
         gate.allow(&link.url);
+        if route == Route::Cloudflare {
+            let url = link.url.clone();
+            tokio::select! {
+                r = self.reachable(&url) => r?,
+                e = link.ended() => return Err(e),
+            }
+        }
         self.audit("team.connected", &link.url);
         self.live(|l| l.team.phase = TeamPhase::Ready(link.url.clone()));
         Err(link.ended().await)

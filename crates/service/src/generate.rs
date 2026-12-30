@@ -112,6 +112,9 @@ impl Inner {
         // Câu nói thêm sau một công cụ ("ngắn hơn nữa") vẫn là việc đó, không phải câu hỏi về tài liệu.
         let rule = history.iter().rev().find_map(|m| m.rule.clone());
         let asked = history.pop();
+        let request = asked.as_ref().map(|m| m.content.clone()).unwrap_or_default();
+        // Chỉ lượt đầu của công cụ mới có văn bản gốc để đối chiếu.
+        let first = asked.as_ref().is_some_and(|m| m.rule.is_some());
         let member = self.storage.member_of(conversation)?;
         let minutes = asked.and_then(|m| Some((m.recording?, m.content)));
         let workspace = self.storage.workspace_of(conversation)?;
@@ -124,7 +127,7 @@ impl Inner {
         } else if let Some(folder) = folder {
             return self.work_in_folder(server, conversation, message_id, &folder, thinking).await;
         } else {
-            let passages = match rule {
+            let passages = match &rule {
                 Some(_) => None,
                 None => self.passages(server, conversation, message_id, member.is_some()).await?,
             };
@@ -140,7 +143,18 @@ impl Inner {
             }
         });
         let max_tokens = server.context.saturating_sub(used).max(1);
-        self.speak(server, message_id, Ask { turns: &turns, max_tokens, thinking, tools: None }).await
+        let outcome = self.speak(server, message_id, Ask { turns: &turns, max_tokens, thinking, tools: None }).await?;
+        if let Some(rule) = rule.filter(|_| first && !outcome.truncated) {
+            self.live(|l| {
+                if let Some(g) = &mut l.generation
+                    && let Some(more) = crate::tools::afterword(&rule, &request, &g.text)
+                {
+                    g.text += "\n\n";
+                    g.text += &more;
+                }
+            });
+        }
+        Ok(outcome)
     }
 
     /// Hỏi model và đưa chữ ra màn hình dần. Chữ của lượt sau nối tiếp lượt trước thành đoạn mới.

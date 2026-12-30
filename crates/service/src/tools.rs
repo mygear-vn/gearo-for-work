@@ -241,8 +241,7 @@ Cộng các phần phải đúng bằng tổng thời lượng đã nêu.",
         name: ("Soát lỗi chính tả", "Proofread"),
         about: ("Chỉ ra từng lỗi và đưa bản đã sửa", "List each mistake and give a corrected copy"),
         fields: &[SOURCE],
-        rule: "Nhiệm vụ: soát chính tả, dấu câu và lỗi gõ. Trước hết viết ## Bản đã sửa với toàn bộ văn bản, chỉ sửa lỗi, không đổi cách diễn đạt. \
-Sau đó viết ## Các chỗ đã sửa, mỗi dòng theo dạng \"sai → đúng\". Không có lỗi thì nói rõ là không thấy lỗi. Dùng ngôn ngữ của văn bản gốc.",
+        rule: "Nhiệm vụ: soát chính tả, dấu câu và lỗi gõ. Chép lại toàn bộ văn bản, chỉ sửa lỗi, không đổi cách diễn đạt, không bỏ câu nào. Dùng ngôn ngữ của văn bản gốc. Chỉ viết bản đã sửa, không liệt kê lỗi và không giải thích.",
         follows_app: false,
     },
     Tool {
@@ -381,6 +380,30 @@ impl Tool {
     }
 }
 
+/// Phần máy tự làm sau khi model viết xong. Soát lỗi: so hai bản để kể đúng những chỗ đã sửa, vì model hay kể sai.
+pub(crate) fn afterword(rule: &str, asked: &str, answer: &str) -> Option<String> {
+    if !tool("proofread").is_some_and(|t| rule.starts_with(t.rule)) {
+        return None;
+    }
+    let (label, lang) = [(SOURCE.label.0, Lang::Vi), (SOURCE.label.1, Lang::En)]
+        .into_iter()
+        .find(|(l, _)| asked.contains(&format!("\n{l}:\n")))?;
+    let source = asked.split_once(&format!("\n{label}:\n"))?.1;
+    let edits = gfw_documents::compare::edits(source, answer);
+    if edits.is_empty() {
+        return Some(lang.pick("*Không thấy lỗi nào.*", "*No mistakes found.*").into());
+    }
+    let nothing = lang.pick("(bỏ)", "(removed)");
+    let added = lang.pick("(thêm)", "(added)");
+    let line = |(old, new): &(String, String)| match (old.is_empty(), new.is_empty()) {
+        (true, _) => format!("- {added} {new}"),
+        (_, true) => format!("- {old} {nothing}"),
+        _ => format!("- {old} → {new}"),
+    };
+    let head = lang.pick("## Các chỗ đã sửa", "## What changed");
+    Some(format!("{head}\n\n{}", edits.iter().map(line).collect::<Vec<_>>().join("\n")))
+}
+
 /// Các chỗ trống `{tên}` trong mẫu tự tạo, không lặp, theo thứ tự xuất hiện.
 pub fn blanks(body: &str) -> Vec<String> {
     let mut out: Vec<String> = vec![];
@@ -495,6 +518,19 @@ mod tests {
             assert!(t.fields.iter().any(|f| f.required && !matches!(f.input, Input::Choice(_))), "{}", t.id);
             assert_eq!(TOOLS.iter().filter(|o| o.id == t.id).count(), 1);
         }
+    }
+
+    #[test]
+    fn proofreading_lists_what_really_changed() {
+        let t = tool("proofread").unwrap();
+        let r = t.request(&values(&[("text", "Kính gữi quý khách, nghĩ lễ hai ngày.")]), Lang::Vi).unwrap();
+        let after = |answer: &str| afterword(&r.rule, &r.text, answer);
+        assert_eq!(
+            after("Kính gửi quý khách, nghỉ lễ hai ngày.").unwrap(),
+            "## Các chỗ đã sửa\n\n- gữi → gửi\n- nghĩ → nghỉ"
+        );
+        assert_eq!(after("Kính gữi quý khách, nghĩ lễ hai ngày.").unwrap(), "*Không thấy lỗi nào.*");
+        assert!(afterword("khác", &r.text, "x").is_none());
     }
 
     #[test]

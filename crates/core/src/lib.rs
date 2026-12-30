@@ -109,6 +109,9 @@ pub enum Error {
     TailscaleOff,
     #[error("team link: {0}")]
     Link(String),
+    /// Cloudflare nhận đường hầm nhưng địa chỉ không vào được.
+    #[error("the tunnel address does not answer")]
+    TunnelUnreachable,
     #[error("offline lock is on, so the team cannot connect")]
     TeamOffline,
     /// Câu trả lời cho thành viên khi máy chủ chưa có model.
@@ -346,6 +349,12 @@ impl Error {
                 format!("Không nối được cho nhóm. Thử lại sau ít phút. ({d})"),
                 format!("The team could not be connected. Try again in a few minutes. ({d})"),
             ),
+            Error::TunnelUnreachable => lang
+                .pick(
+                    "Cloudflare đã nhận kết nối nhưng địa chỉ họ cấp chưa vào được, nên Gearo đã đóng lại. Địa chỉ tạm của Cloudflare đôi khi như vậy: thử lại sau, cập nhật cloudflared, hoặc dùng Tailscale.",
+                    "Cloudflare accepted the connection, but the address it gave does not work, so Gearo closed it. This happens with temporary addresses: try again later, update cloudflared, or use Tailscale.",
+                )
+                .into(),
             Error::TeamOffline => lang
                 .pick(
                     "Khóa ngoại tuyến đang bật nên không mở cho nhóm được. Tắt khóa trong Cài đặt rồi thử lại.",
