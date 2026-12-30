@@ -24,7 +24,7 @@ button.plain:hover:not(:disabled) { background: var(--fill); }
 :focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
 input, textarea, select { width: 100%; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); padding: 9px 12px; }
 ::placeholder { color: var(--soft); opacity: 1; }
-.unseen { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.unseen { position: absolute; top: 0; left: 0; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 .soft { color: var(--soft); }
 .small { font-size: 14px; }
 .bad { color: var(--bad); }

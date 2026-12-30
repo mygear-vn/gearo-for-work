@@ -1,10 +1,10 @@
 # MYGEAR Gearo for Work
 
-Ứng dụng trò chuyện AI chạy ngay trên máy tính, viết bằng Rust. Sau khi tải model một lần, ứng dụng dùng được khi không có Internet và nội dung trò chuyện không rời khỏi máy.
+Ứng dụng trò chuyện AI chạy ngay trên máy tính, viết bằng Rust. Sau khi tải model một lần, ứng dụng dùng được khi không có Internet. Nội dung trò chuyện nằm lại trên máy, trừ khi bạn mở cho nhóm.
 
 [English](README.en.md)
 
-**Trạng thái: beta kỹ thuật, 0.1.1.** Mới thử trên macOS Apple Silicon (M1, macOS 27). Linux chưa thử, giao diện Windows chưa viết. Xem [ma trận nền tảng](docs/ma-tran.md).
+**Trạng thái: beta kỹ thuật, 0.2.0.** Mới thử trên macOS Apple Silicon (M1, macOS 27). Linux chưa thử, giao diện Windows chưa viết. Xem [ma trận nền tảng](docs/ma-tran.md).
 
 ## Có gì trong bản này
 
@@ -14,6 +14,13 @@
 - Giao diện native: SwiftUI trên macOS, GPUI trên Linux.
 - Khóa ngoại tuyến: từ chối mọi kết nối ra ngoài.
 - Tiếng Việt và tiếng Anh, nền tối và sáng, cỡ chữ 100–200%.
+
+### Trên macOS
+
+- **Công cụ văn phòng:** viết email, trả lời khách, tờ trình, công văn, thông báo, báo cáo, kế hoạch, chương trình họp; dịch, soát lỗi, viết lại; tóm tắt, lập bảng, rút việc cần làm. Tự tạo được mẫu có chỗ trống để điền.
+- **Việc cần làm:** thêm tay hoặc lấy từ biên bản và email, lưu ra Excel.
+- **So sánh hai bản tài liệu:** máy so từng câu và đánh dấu chỗ khác; muốn thì nhờ AI giải thích.
+- **Làm việc nhóm:** đồng nghiệp hỏi Gearo trên máy bạn bằng trình duyệt, qua Tailscale hoặc Cloudflare Tunnel. Mỗi người một mã, bạn chọn không gian nào được dùng. Mặc định tắt. Xem [cách mở cho nhóm](docs/lam-viec-nhom.md).
 
 Trên macOS còn có không gian làm việc và hỏi đáp có trích dẫn trên PDF, bản quét, ảnh, ghi âm, Word, Excel, PowerPoint, và ghi âm cuộc họp rồi viết biên bản. Model GGUF đã tải bằng Ollama, LM Studio, Jan, GPT4All, llama.cpp hoặc Hugging Face được tìm thấy và dùng tại chỗ. Giao cho trợ lý một thư mục để đọc, sắp xếp file và tạo Word, Excel; mỗi thay đổi đều hỏi trước và hoàn tác được. Agent và tạo ảnh nằm ở các mốc sau, xem [lộ trình](ROADMAP.md).
 
@@ -63,7 +70,7 @@ cargo run --release -p gfw-service --example qc -- /tmp/gearo-qc run
 
 ## Tài liệu
 
-[PRD](docs/PRD.md) · [Kiến trúc](ARCHITECTURE.md) · [Giao thức của lõi](docs/giao-thuc-loi.md) · [Bố cục và chuyển động](docs/chuyen-dong.md) · [Đóng góp](CONTRIBUTING.md) · [Bảo mật](SECURITY.md) · [Lộ trình](ROADMAP.md) · [Ma trận](docs/ma-tran.md) · [Báo cáo QC](docs/bao-cao-qc.md) · [Hướng dẫn thử tay](docs/thu-tay.md) · [Phát hành](docs/phat-hanh.md) · [Quyết định kỹ thuật](docs/adr/)
+[PRD](docs/PRD.md) · [Kiến trúc](ARCHITECTURE.md) · [Giao thức của lõi](docs/giao-thuc-loi.md) · [Bố cục và chuyển động](docs/chuyen-dong.md) · [Làm việc nhóm](docs/lam-viec-nhom.md) · [Đóng góp](CONTRIBUTING.md) · [Bảo mật](SECURITY.md) · [Lộ trình](ROADMAP.md) · [Ma trận](docs/ma-tran.md) · [Báo cáo QC](docs/bao-cao-qc.md) · [Hướng dẫn thử tay](docs/thu-tay.md) · [Phát hành](docs/phat-hanh.md) · [Quyết định kỹ thuật](docs/adr/)
 
 ## Giấy phép
 

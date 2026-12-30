@@ -152,6 +152,21 @@ Máy Apple M1, 16 GB, macOS 27.0, Gemma 4 E4B, ngữ cảnh 8192, thư mục 4 f
 - File tạo ra đọc được bằng textutil và Quick Look của macOS; mã 0001234 giữ nguyên số 0.
 - CHƯA KIỂM THỬ: Microsoft Word và Excel, thư mục thật có hàng trăm file, ổ mạng, hộp chọn thư mục và hộp lưu Word bấm bằng tay.
 
+## Bản 0.2: công cụ văn phòng và làm việc nhóm (30/12/2026)
+
+Máy Apple M1, 16 GB, macOS 27.0, Gemma 4 E4B. Mọi tài liệu và tên người là dữ liệu test.
+
+- Chạy cả 14 công cụ qua lõi: 1 đến 9 giây mỗi việc khi model đã nạp, lần đầu khoảng 20 giây. Chỗ thiếu thông tin được để trong ngoặc vuông thay vì tự đặt ra.
+- Soát lỗi: model từng kể sai chỗ đã sửa, nên danh sách này nay do mã so hai bản mà ra.
+- Tóm tắt hợp đồng 2 trang: 15 giây, có số trang. So sánh hai bảng giá: đúng cả 3 chỗ khác.
+- Nhóm: hai thành viên và chủ máy hỏi gần như cùng lúc; người đang được trả lời xong trước, rồi tới chủ máy, rồi tới người còn lại. Thành viên không đọc được cuộc trò chuyện của nhau.
+- Tailscale 1.104.1: địa chỉ có sau 0,5 giây, hỏi đáp chạy được khi gọi từ chính máy này. Đóng lại hoặc `kill -9` lõi thì `tailscale serve status` trống như trước.
+- Cloudflare Tunnel, cloudflared 2026.3.0 và 2026.12.2: đường hầm báo đã nối nhưng địa chỉ tạm không có trong DNS sau hơn 100 giây. Chạy cloudflared riêng, không qua Gearo, cũng vậy. Gearo báo lỗi và đóng lại, không đưa ra địa chỉ hỏng. Hỏi đáp qua Cloudflare: CHƯA KIỂM THỬ.
+- Trang web của nhóm: đăng nhập bằng liên kết mời, hỏi, xem nguồn, việc cần làm, biểu mẫu công cụ; cỡ máy tính và cỡ điện thoại, tiếng Việt và tiếng Anh. Mới thử trên trình duyệt nhân Chromium.
+- Giao diện macOS: xem từng trang bằng ảnh do app tự vẽ, vì màn hình đang khóa. CHƯA KIỂM THỬ: bấm các trang mới bằng chuột, hộp lưu Word và Excel, VoiceOver.
+- Bản quét và ảnh: không thử lại được cho bản 0.2 trên máy này, vì bộ nhận dạng chữ của macOS đang trả lỗi với mọi chương trình, kể cả một chương trình thử vài dòng. Phần mã này không đổi so với 0.1.1.
+- CHƯA KIỂM THỬ: vào từ máy khác, điện thoại thật, nhóm trên hai người, để mở nhiều giờ.
+
 ## Chuyển động trên macOS (30/12/2026)
 
 Máy Apple M1, 16 GB, macOS 27.0, màn hình 100 Hz, bản release tự đổi trang và đổi cuộc trò chuyện, không có công cụ điều khiển từ ngoài. Tải máy lúc đo từ 6 đến 8. Số là khoảng lặng dài nhất của luồng chính ở mỗi lần đổi.

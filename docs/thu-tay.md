@@ -57,6 +57,15 @@ cargo run --release -p gfw-desktop
 - Đang ghi thì thoát app và chọn Dừng ghi và thoát: mở lại app, bản ghi phải tự được đọc.
 - Ở nút không gian làm việc: tạo, đổi tên, chuyển qua lại, xóa. Trò chuyện và tài liệu của không gian này không được hiện ở không gian kia.
 
+## Công cụ, việc cần làm và nhóm
+
+- Mở Công cụ, chọn Rút việc cần làm, dán một email thật rồi bấm Bắt đầu. Bấm Đưa vào việc cần làm; so tên người và hạn với email. Lưu thành Excel và mở bằng Microsoft Excel.
+- Ở Tài liệu, thêm hai bản của cùng một hợp đồng. Bấm nút ba chấm ở bản mới, So với bản cũ, chọn bản cũ. Tự tìm vài chỗ khác trong file gốc và xem có đủ không.
+- Mở Nhóm, bật một không gian không có tài liệu riêng, mở qua Tailscale, thêm một người và gửi liên kết mời. Từ máy khác trong mạng Tailscale, mở liên kết và hỏi một câu.
+- Trên điện thoại, mở liên kết mời, dùng Viết email, thêm một việc. Việc đó phải hiện trong app.
+- Mở qua Cloudflare Tunnel, tắt Wi-Fi của điện thoại rồi vào bằng mạng di động.
+- Cấp mã mới cho một người đang vào: trang của họ phải đòi mã lại. Thoát app: trang phải báo mất kết nối.
+
 ## Trình đọc màn hình
 
 Bật VoiceOver, NVDA hoặc Orca. Dùng Tab đi hết các nút; mỗi nút phải đọc tên. Gửi một tin; "Đang nạp model" và lỗi phải được đọc lên.

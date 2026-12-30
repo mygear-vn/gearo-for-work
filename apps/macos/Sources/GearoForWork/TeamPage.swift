@@ -109,8 +109,8 @@ struct TeamPage: View {
         } header: {
             Text(store.t("Không gian nhóm được dùng", "Workspaces the team can use"))
         } footer: {
-            Text(store.t("Trong không gian được chọn, cả nhóm hỏi được mọi tài liệu và thấy chung danh sách việc cần làm. Cuộc trò chuyện của ai chỉ người đó thấy trên trang web; riêng dữ liệu nằm trên máy này. Thư mục bạn giao cho trợ lý không được chia sẻ.",
-                "In a selected workspace the team can ask about every document and shares one task list. On the web page people see only their own chats, though the data is stored on this Mac. A folder you give the assistant is never shared."))
+            Text(store.t("Trong không gian được chọn, cả nhóm hỏi được mọi tài liệu và thấy chung danh sách việc cần làm. Trên trang web, mỗi người chỉ thấy cuộc trò chuyện của mình. Toàn bộ dữ liệu nằm trên máy này. Thư mục bạn giao cho trợ lý không được chia sẻ.",
+                "In a selected workspace the team can ask about every document and shares one task list. On the web page people see only their own chats. All of the data is stored on this Mac. A folder you give the assistant is never shared."))
         }
     }
 

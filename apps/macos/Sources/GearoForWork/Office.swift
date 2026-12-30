@@ -221,9 +221,9 @@ struct FormSheet: View {
                 Picker(f.label, selection: binding(f)) { ForEach(f.options, id: \.self) { Text($0).tag($0) } }
                     .labelsHidden().fixedSize()
             case .line:
-                TextField(f.label, text: binding(f), prompt: Text(f.hint)).labelsHidden().textFieldStyle(.roundedBorder).focused($focus, equals: f.id)
+                TextField(f.label, text: binding(f), prompt: Text(f.hint).foregroundStyle(.tertiary)).labelsHidden().textFieldStyle(.roundedBorder).focused($focus, equals: f.id)
             case .long:
-                TextField(f.label, text: binding(f), prompt: Text(f.hint), axis: .vertical).labelsHidden()
+                TextField(f.label, text: binding(f), prompt: Text(f.hint).foregroundStyle(.tertiary), axis: .vertical).labelsHidden()
                     .textFieldStyle(.plain).lineLimit(4...12).padding(8)
                     .background(.background, in: .rect(cornerRadius: 7)).overlay { RoundedRectangle(cornerRadius: 7).strokeBorder(.separator) }
                     .focused($focus, equals: f.id)
@@ -250,7 +250,7 @@ struct TemplateSheet: View {
             TextField(store.t("Tên mẫu", "Template name"), text: $draft.name, prompt: Text(store.t("Tên mẫu, ví dụ: Chào khách mới", "Template name, for example: Welcome a client")))
                 .labelsHidden().textFieldStyle(.roundedBorder)
             TextField(store.t("Yêu cầu", "Request"), text: $draft.body,
-                prompt: Text(store.t("Viết lời chào khách mới tên {tên khách}, giới thiệu gói {tên gói}.", "Write a welcome note to {client name} about the {plan} plan.")), axis: .vertical)
+                prompt: Text(store.t("Viết lời chào khách mới tên {tên khách}, giới thiệu gói {tên gói}.", "Write a welcome note to {client name} about the {plan} plan.")).foregroundStyle(.tertiary), axis: .vertical)
                 .labelsHidden().textFieldStyle(.plain).lineLimit(7...14).padding(8)
                 .background(.background, in: .rect(cornerRadius: 7)).overlay { RoundedRectangle(cornerRadius: 7).strokeBorder(.separator) }
             Text(store.t("Chỗ nào thay đổi mỗi lần thì đặt trong ngoặc nhọn, như {tên khách}. Khi dùng mẫu, Gearo sẽ hỏi bạn điền.",

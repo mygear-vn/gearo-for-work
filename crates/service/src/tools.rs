@@ -461,7 +461,9 @@ pub fn tasks_in(text: &str) -> Vec<Found> {
                 let text = i.and_then(|i| row.get(i)).map_or("", String::as_str);
                 let text = plain_cell(text);
                 let blank = ["", "-", "–", "—", "chưa nêu", "không có", "không rõ", "not stated", "none", "n/a", "tbd"];
-                if blank.contains(&text.to_lowercase().as_str()) { String::new() } else { text }
+                // "[điền tên]" là chỗ model chừa lại, không phải tên người.
+                let gap = text.starts_with('[') && text.ends_with(']');
+                if gap || blank.contains(&text.to_lowercase().as_str()) { String::new() } else { text }
             };
             let title = cell(Some(what));
             if !title.is_empty() && !out.iter().any(|t| t.0 == title) {
@@ -518,6 +520,14 @@ mod tests {
             assert!(t.fields.iter().any(|f| f.required && !matches!(f.input, Input::Choice(_))), "{}", t.id);
             assert_eq!(TOOLS.iter().filter(|o| o.id == t.id).count(), 1);
         }
+    }
+
+    #[test]
+    fn gaps_left_by_the_model_are_not_names() {
+        let found = tasks_in(
+            "| Việc | Người phụ trách | Hạn |\n|---|---|---|\n| Thuê xe | [chưa nêu] | 30/6 |\n| [Việc 2] | Lan | |",
+        );
+        assert_eq!(found, [("Thuê xe".into(), String::new(), "30/6".into())]);
     }
 
     #[test]

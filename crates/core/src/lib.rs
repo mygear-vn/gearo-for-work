@@ -402,7 +402,7 @@ impl Error {
 /// Dung lượng dễ đọc, hệ thập phân như Finder và trang tải model.
 pub fn bytes(n: u64) -> String {
     match n {
-        0..1_000_000 => format!("{} KB", n / 1000),
+        0..1_000_000 => format!("{} KB", n.div_ceil(1000)),
         1_000_000..1_000_000_000 => format!("{} MB", n / 1_000_000),
         _ => format!("{:.1} GB", n as f64 / 1e9),
     }

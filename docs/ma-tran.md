@@ -1,6 +1,6 @@
 # Ma trận chức năng và nền tảng
 
-Cập nhật 29/12/2026. PASS nghĩa là đã chạy thật và quan sát được kết quả.
+Cập nhật 30/12/2026. PASS nghĩa là đã chạy thật và quan sát được kết quả.
 
 | Hạng mục | macOS Apple Silicon | Linux x64 | Linux ARM64 (GB10) | Windows x64, ARM64 |
 |---|---|---|---|---|
@@ -18,6 +18,11 @@ Cập nhật 29/12/2026. PASS nghĩa là đã chạy thật và quan sát đư�
 | Ghi âm trong app: ghi, tạm dừng, lưu, còn bản ghi khi app tắt đột ngột | PASS với file test đóng vai micro; micro thật CHƯA KIỂM THỬ | Chưa làm | Chưa làm | Chưa làm |
 | Tìm và dùng model của ứng dụng khác | PASS với kho Ollama và LM Studio dựng lại, model thật; Jan, GPT4All CHƯA KIỂM THỬ | Lõi có, giao diện chưa | Lõi có, giao diện chưa | Chưa có giao diện |
 | Trợ lý với file: duyệt từng việc, hoàn tác, tạo Word và Excel | PASS với Gemma 4 E4B và dữ liệu test; mở bằng Microsoft Office CHƯA KIỂM THỬ | Lõi có, giao diện chưa | Lõi có, giao diện chưa | Chưa có giao diện |
+| 14 công cụ văn phòng, mẫu tự viết | PASS qua lõi với Gemma 4 E4B; trong app đã chạy Rút việc cần làm | Lõi có, giao diện chưa | Lõi có, giao diện chưa | Chưa có giao diện |
+| Việc cần làm, so sánh hai bản tài liệu | PASS | Lõi có, giao diện chưa | Lõi có, giao diện chưa | Chưa có giao diện |
+| Mở cho nhóm trên chính máy đó | PASS, hai thành viên và chủ máy hỏi cùng lúc | Lõi có, giao diện chưa | Lõi có, giao diện chưa | Chưa có giao diện |
+| Mở cho nhóm qua Tailscale | PASS khi gọi địa chỉ Tailscale từ chính máy đó; vào từ máy khác CHƯA KIỂM THỬ | CHƯA KIỂM THỬ | CHƯA KIỂM THỬ | CHƯA KIỂM THỬ |
+| Mở cho nhóm qua Cloudflare Tunnel | CHƯA KIỂM THỬ: cloudflared nối được nhưng địa chỉ tạm không vào được, kể cả khi chạy cloudflared riêng | CHƯA KIỂM THỬ | CHƯA KIỂM THỬ | CHƯA KIỂM THỬ |
 | Kéo thả file, hộp chọn file, tạo và xóa không gian bằng chuột | CHƯA KIỂM THỬ | | | |
 | Hệ điều hành chặn mạng của engine | PASS | Chưa làm | Chưa làm | Chưa làm |
 | Nền tối và sáng | PASS | CHƯA KIỂM THỬ | CHƯA KIỂM THỬ | Chưa có giao diện |

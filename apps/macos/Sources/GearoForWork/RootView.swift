@@ -178,7 +178,7 @@ struct Sidebar: View {
         // Nằm ngoài danh sách, để tên cuộc trò chuyện không cuộn xuống dưới các nút.
         VStack(spacing: 0) {
             VStack(spacing: 8) {
-                WorkspaceMenu()
+                WorkspaceMenu().frame(maxWidth: .infinity, alignment: .leading)
                 Button { store.show(nil) } label: {
                     Label(store.t("Cuộc trò chuyện mới", "New chat"), systemImage: "square.and.pencil").frame(maxWidth: .infinity)
                 }
@@ -275,7 +275,8 @@ private struct PageRow: View {
         let here = store.page == page
         Button { store.page = page } label: {
             HStack {
-                Label(title, systemImage: icon)
+                Image(systemName: icon).frame(width: 22).accessibilityHidden(true)
+                Text(title)
                 Spacer(minLength: 4)
                 if count > 0 { Text(count, format: .number).font(.callout).foregroundStyle(.secondary).monospacedDigit() }
                 if live { Circle().fill(.green).frame(width: 8, height: 8).accessibilityLabel(store.t("đang mở", "open")) }

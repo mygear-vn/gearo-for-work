@@ -62,6 +62,14 @@ Lõi đọc hệ điều hành, kiến trúc, GPU và kiểu bộ nhớ rồi x�
 4. Trên giao diện native, đoạn và mục danh sách đã viết xong không dựng lại.
 5. Mỗi giây lưu bản nháp. Dừng, lỗi hay tắt ứng dụng đều giữ phần đã viết và ghi rõ trạng thái.
 
+## Làm việc nhóm
+
+`service/src/team` là máy chủ HTTP nhỏ trong lõi, chỉ nghe ở `127.0.0.1` và chỉ chạy khi người dùng mở. `link.rs` nối nó ra ngoài bằng `tailscale serve` hoặc `cloudflared`. Trang web cho thành viên nằm sẵn trong lõi, không tải gì từ nơi khác. Câu hỏi của mọi người đi chung một hàng chờ (`queue.rs`), chủ máy được trả lời trước. Xem [ADR 0013](docs/adr/0013-lam-viec-nhom.md).
+
+## Công cụ văn phòng
+
+`service/src/tools.rs` khai báo từng công cụ: các ô cần điền và lời dẫn cho model. Giao diện dựng biểu mẫu từ khai báo này, nên thêm công cụ không phải sửa giao diện. So sánh văn bản, danh sách chỗ đã sửa khi soát lỗi và việc cần làm do mã tính, không hỏi model.
+
 ## Dữ liệu
 
 `~/Library/Application Support/vn.mygear.gearo-for-work` trên macOS, `$XDG_DATA_HOME/gearo-for-work` trên Linux; thư mục 0700, SQLite 0600.
@@ -70,8 +78,10 @@ Lõi đọc hệ điều hành, kiến trúc, GPU và kiểu bộ nhớ rồi x�
 |---|---|
 | `conversations` | Tiêu đề, thời điểm |
 | `messages` | Vai trò, nội dung, trạng thái, model, số đo; tin bị thay thế khi sửa được đánh dấu |
+| `members` | Thành viên nhóm: tên, bản băm của mã, lần vào cuối |
+| `tasks`, `templates` | Việc cần làm của từng không gian, mẫu yêu cầu tự viết |
 | `models` | Tên, đường dẫn, SHA-256, giấy phép, nguồn tải hay tự thêm |
 | `settings` | Cài đặt dạng JSON |
-| `audit` | Tải, bật engine, đổi khóa ngoại tuyến. Không ghi nội dung trò chuyện |
+| `audit` | Tải, bật engine, đổi khóa ngoại tuyến, mở cho nhóm, thêm và xóa thành viên. Không ghi nội dung trò chuyện |
 
 Lược đồ có số phiên bản; dữ liệu của bản mới hơn bị từ chối thay vì ghi hỏng.

@@ -31,12 +31,19 @@ Lỗ hổng nằm trong llama.cpp, model hay thư viện khác thì báo cho d�
 | Markdown của model rò dữ liệu qua ảnh hoặc liên kết | Không tải ảnh; liên kết hiện đủ địa chỉ và hỏi trước; chỉ `http`, `https`, `mailto` | Test cho bộ lọc |
 | Ứng dụng chết để lại engine giữ RAM | Tiến trình canh tắt engine ngay khi lõi mất; lần mở sau dọn lại nếu cần. Chỉ tắt tiến trình có đúng thư mục tạm của lần chạy đó | `kill -9` lõi khi đang trả lời: engine tắt trong 1 giây |
 | Giao diện native và lõi bị nghe lén | Ống stdin/stdout riêng giữa cha và con, không cổng, không file | Test tự động |
+| Người lạ vào được máy chủ của nhóm | Tắt mỗi lần mở app, chỉ mở khi người dùng bấm. Chỉ nghe ở `127.0.0.1`; Tailscale hoặc cloudflared chuyển tiếp vào. Mỗi thành viên một mã ngẫu nhiên 24 ký tự (120 bit), máy chỉ lưu bản băm; nhập sai nhiều lần thì phải đợi | Test tự động; thử thật qua Tailscale |
+| Thành viên xem phần không được chia sẻ | Mỗi yêu cầu đều kiểm tra lại mã, không gian được chia sẻ và chủ của cuộc trò chuyện. Không có đường tới thư mục giao cho trợ lý, cài đặt hay file gốc; không gửi đường dẫn trên máy | Test tự động |
+| Trang web khác lợi dụng phiên của thành viên | Kiểm tra `Host` và `Origin`, chỉ nhận JSON, cookie `HttpOnly` và `SameSite=Strict`, CSP không cho mã ngoài; trang không dựng HTML từ chữ của model | Test tự động |
+| Đường nối còn mở sau khi app tắt hay sập | `tailscale serve` và `cloudflared` là tiến trình con ở chế độ tạm, được tiến trình canh tắt theo. Không dùng Funnel, không sửa cấu hình có sẵn | `kill -9` lõi: hai tiến trình tắt trong 4 giây, `tailscale serve status` trống như trước |
 | Engine trên Windows nghe cổng loopback | Chỉ `127.0.0.1`, cổng ngẫu nhiên, bắt buộc có khóa | Kênh này đã thử trên macOS; Windows CHƯA KIỂM THỬ |
 
 ## Giới hạn đã biết
 
 - Lõi không tự hỏi trước khi tải hay xóa; hộp thoại xác nhận nằm ở giao diện.
 - Bản CUDA kèm thư viện NVIDIA theo giấy phép CUDA EULA, người dùng tải thẳng từ GitHub của llama.cpp. Hộp thoại tải có ghi giấy phép này.
+- Mở cho nhóm qua Cloudflare thì nội dung đi qua máy chủ của Cloudflare và ai có địa chỉ cũng thấy trang nhập mã. Tailscale mã hóa giữa hai máy; khi mạng Tailscale không có chứng chỉ, địa chỉ là `http://` nhưng đường truyền vẫn được mã hóa.
+- Ai có liên kết mời thì vào được bằng tên người đó. Lộ thì cấp mã mới, mã cũ mất tác dụng ngay.
+- Cuộc trò chuyện của thành viên lưu trên máy chủ nhóm; người dùng chung tài khoản máy đó đọc được.
 - SQLite không mã hóa. Ai mở được tài khoản máy tính thì đọc được lịch sử và chữ của tài liệu đã thêm; nên bật FileVault.
 - Linux: engine không mở cổng IP, nhưng hệ điều hành chưa chặn mạng. Ứng dụng hiện rõ điều này.
 - Chưa bắt gói tin khi rút mạng, mới kiểm tra bằng `lsof` và sandbox.
