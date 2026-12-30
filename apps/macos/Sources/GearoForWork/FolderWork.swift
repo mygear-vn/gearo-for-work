@@ -150,13 +150,13 @@ private struct StepRow: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
-                Image(systemName: icon).foregroundStyle(step.state == .failed ? AnyShapeStyle(.orange) : AnyShapeStyle(.secondary)).frame(width: 18)
+                Image(systemName: icon).contentTransition(.symbolEffect(.replace)).foregroundStyle(step.state == .failed ? AnyShapeStyle(.orange) : AnyShapeStyle(.secondary)).frame(width: 18)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(title).font(.system(size: 13 * scale)).foregroundStyle(step.state == .waiting ? .primary : .secondary).textSelection(.enabled)
                     if let note { Text(note).font(.callout).foregroundStyle(.secondary) }
                     HStack(spacing: 12) {
                         if step.content != nil {
-                            Button(open ? store.t("Ẩn nội dung", "Hide content") : store.t("Xem nội dung", "Show content")) { open.toggle() }
+                            Button(open ? store.t("Ẩn nội dung", "Hide content") : store.t("Xem nội dung", "Show content")) { withAnimation(Motion.message) { open.toggle() } }
                         }
                         if step.state == .done, step.kind != .read {
                             if step.kind != .move { Button(store.t("Mở", "Open")) { reveal { NSWorkspace.shared.open($0) } } }

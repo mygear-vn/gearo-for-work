@@ -1,7 +1,7 @@
 import Foundation
 import Observation
 
-public enum Page: Sendable { case chat, documents, models, settings }
+public enum Page: CaseIterable, Sendable { case chat, documents, models, settings }
 
 /// Một tin nhắn trên màn hình. Là class để chữ mới chỉ làm vẽ lại đúng tin đó.
 @MainActor @Observable

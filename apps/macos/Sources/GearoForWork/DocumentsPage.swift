@@ -30,15 +30,7 @@ struct DocumentsPage: View {
         }
         .animation(Motion.control, value: targeted)
         .animation(Motion.message, value: store.documents)
-        .navigationTitle(store.t("Tài liệu", "Documents"))
-        .navigationSubtitle(store.workspace?.name ?? "")
         .sheet(item: Binding { store.viewing } set: { store.viewing = $0 }) { TextSheet(document: $0) }
-        .toolbar {
-            ToolbarItem(placement: .primaryAction) { RecordButton().labelStyle(.titleAndIcon) }
-            ToolbarItem(placement: .primaryAction) {
-                Button(store.t("Thêm tài liệu…", "Add documents…"), systemImage: "plus", action: choose).labelStyle(.titleAndIcon)
-            }
-        }
         .confirmationDialog(
             deleting.map { store.t("Gỡ \($0.name)?", "Remove \($0.name)?") } ?? "",
             isPresented: Binding { deleting != nil } set: { if !$0 { deleting = nil } }, presenting: deleting
@@ -188,6 +180,15 @@ struct TextSheet: View {
 /// File có thể đã bị dời hoặc xóa sau khi thêm.
 @MainActor private func openFile(_ path: String) {
     if !NSWorkspace.shared.open(URL(filePath: path)) { NSSound.beep() }
+}
+
+/// Ở thanh công cụ của trang Tài liệu.
+struct AddDocumentsButton: View {
+    @Environment(Store.self) private var store
+
+    var body: some View {
+        Button(store.t("Thêm tài liệu…", "Add documents…"), systemImage: "plus") { chooseDocuments(store) }
+    }
 }
 
 /// Công tắc dưới ô nhập: câu hỏi có được tìm trong tài liệu không.

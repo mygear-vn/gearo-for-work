@@ -18,7 +18,7 @@ import Testing
     var sent = 0
     let field = MessageField(
         text: Binding { text } set: { text = $0 }, height: .constant(0), focused: .constant(false),
-        size: 14, label: "Tin nhắn", focusToken: "", submit: { sent += 1 })
+        size: 14, label: "Tin nhắn", hint: "", limit: 200, focusToken: "", submit: { sent += 1 })
     let coordinator = field.makeCoordinator()
     let view = FocusTextView(usingTextLayoutManager: false)
     view.delegate = coordinator

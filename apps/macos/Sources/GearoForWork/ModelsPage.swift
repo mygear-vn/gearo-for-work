@@ -200,8 +200,7 @@ struct ModelsPage: View {
         }
         .formStyle(.grouped)
         .animation(Motion.page, value: store.models)
-        .navigationTitle("Models")
-        .onAppear { store.send(.findModels) }
+        .onChange(of: store.page == .models, initial: true) { _, here in if here { store.send(.findModels) } }
         .asksBeforeDownload($request, store: store)
         .fileImporter(isPresented: $importing, allowedContentTypes: [.init(filenameExtension: "gguf") ?? .data]) { r in
             if case .success(let url) = r { store.send(.importModel(url.path)) }

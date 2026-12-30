@@ -74,7 +74,6 @@ struct SettingsPage: View {
         }
         .formStyle(.grouped)
         .animation(Motion.page, value: showLog)
-        .navigationTitle(store.t("Cài đặt", "Settings"))
     }
 
     private func export() {

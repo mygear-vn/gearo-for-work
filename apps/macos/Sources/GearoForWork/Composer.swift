@@ -11,6 +11,7 @@ struct Composer: View {
     var body: some View {
         @Bindable var store = store
         let empty = store.draft.allSatisfy(\.isWhitespace)
+        let limit = 200 * scale
         VStack(alignment: .leading, spacing: 8) {
             if store.editing != nil {
                 HStack {
@@ -22,21 +23,15 @@ struct Composer: View {
                 .font(.callout).transition(.rise)
             }
             HStack(alignment: .bottom, spacing: 8) {
+                // Một dòng thì chữ nằm đúng giữa, ngang tâm nút; nhiều dòng thì nút ở lại đáy.
                 MessageField(text: $store.draft, height: $height, focused: $focused, size: 14 * scale,
-                    label: store.t("Tin nhắn", "Message"), focusToken: "\(store.open ?? "")\(store.editing ?? 0)", submit: store.submit)
-                    .frame(height: min(max(height, 22 * scale), 200 * scale))
-                    .overlay(alignment: .topLeading) {
-                        if store.draft.isEmpty {
-                            Text(store.folder == nil
-                                ? store.t("Nhập câu hỏi hoặc dán nội dung cần xử lý", "Type a question or paste text to work on")
-                                : store.t("Nói việc cần làm với file trong thư mục", "Say what to do with the files in the folder"))
-                                .font(.system(size: 14 * scale)).foregroundStyle(.tertiary).allowsHitTesting(false).accessibilityHidden(true)
-                        }
-                    }
-                    .padding(.vertical, 6)
-                action(empty: empty)
+                    label: store.t("Tin nhắn", "Message"), hint: hint, limit: limit,
+                    focusToken: store.page == .chat ? "\(store.open ?? "")\(store.editing ?? 0)" : nil, submit: store.submit)
+                    .frame(height: min(max(height, 17 * scale), limit))
+                    .padding(.vertical, 6).frame(minHeight: 32)
+                action(empty: empty).frame(height: max(32, 17 * scale + 12))
             }
-            .padding(.leading, 14).padding([.trailing, .vertical], 6)
+            .padding(.leading, 16).padding([.trailing, .vertical], 6)
             .modifier(ComposerSurface(focused: focused))
             HStack(spacing: 12) {
                 FolderMenu()
@@ -46,10 +41,16 @@ struct Composer: View {
                     : store.t("Return để gửi, Shift+Return để xuống dòng.", "Return to send, Shift+Return for a new line."))
                     .foregroundStyle(.secondary)
             }
-            .font(.caption).padding(.leading, 14)
+            .font(.caption).padding(.leading, 16)
         }
         .frame(maxWidth: 760).padding(.horizontal, 24).padding(.bottom, 12).padding(.top, 4).frame(maxWidth: .infinity)
         .animation(Motion.message, value: store.editing)
+    }
+
+    private var hint: String {
+        store.folder == nil
+            ? store.t("Nhập câu hỏi hoặc dán nội dung cần xử lý", "Type a question or paste text to work on")
+            : store.t("Nói việc cần làm với file trong thư mục", "Say what to do with the files in the folder")
     }
 
     /// Một nút tròn đổi hình, để Gửi và Dừng luôn ở cùng chỗ.
@@ -57,9 +58,9 @@ struct Composer: View {
         let stop = store.writing
         return Button { stop ? store.send(.stop) : store.submit() } label: {
             Image(systemName: stop ? "stop.fill" : "arrow.up").font(.system(size: 14, weight: .semibold))
-                .contentTransition(.symbolEffect(.replace)).frame(width: 20, height: 22)
+                .contentTransition(.symbolEffect(.replace)).frame(width: 32, height: 32)
         }
-        .buttonStyle(.borderedProminent).tint(.brand).buttonBorderShape(.circle).controlSize(.large)
+        .buttonStyle(RoundAction())
         .disabled(!stop && (empty || !store.canSend))
         .animation(Motion.control, value: stop)
         .accessibilityLabel(stop ? store.t("Dừng", "Stop") : store.t("Gửi", "Send"))
@@ -67,17 +68,17 @@ struct Composer: View {
     }
 }
 
+/// Nền phẳng và một viền duy nhất. Lớp kính tự vẽ viền sáng riêng, chồng lên thành chỗ dày chỗ mỏng.
 private struct ComposerSurface: ViewModifier {
     let focused: Bool
 
     func body(content: Content) -> some View {
-        let shape = RoundedRectangle(cornerRadius: 22)
-        let ring = shape.strokeBorder(focused ? AnyShapeStyle(Color.brand) : AnyShapeStyle(.separator), lineWidth: focused ? 1.5 : 1)
-        if #available(macOS 26, *) {
-            content.glassEffect(.regular, in: shape).overlay(ring).animation(Motion.control, value: focused)
-        } else {
-            content.background(.background.secondary, in: shape).overlay(ring).animation(Motion.control, value: focused)
-        }
+        // Nút cao 32 cách mép 6, nên bo 22 là đồng tâm với nút.
+        let shape = RoundedRectangle(cornerRadius: 22, style: .circular)
+        content.background(.quaternary.opacity(0.5), in: shape)
+            .overlay { shape.strokeBorder(.separator) }
+            .overlay { shape.strokeBorder(Color.brand.opacity(0.7)).opacity(focused ? 1 : 0) }
+            .animation(Motion.control, value: focused)
     }
 }
 
@@ -89,8 +90,12 @@ struct MessageField: NSViewRepresentable {
     @Binding var focused: Bool
     let size: CGFloat
     let label: String
-    /// Đổi giá trị thì đưa con trỏ về ô nhập.
-    let focusToken: String
+    /// Dòng mờ khi chưa gõ gì.
+    let hint: String
+    /// Cao hơn mức này thì cuộn bên trong ô.
+    let limit: CGFloat
+    /// Đổi giá trị thì đưa con trỏ về ô nhập. `nil` khi đang ở trang khác: nhả con trỏ ra.
+    let focusToken: String?
     let submit: () -> Void
 
     func makeCoordinator() -> Coordinator { Coordinator(self) }
@@ -117,7 +122,6 @@ struct MessageField: NSViewRepresentable {
         let scroll = NSScrollView()
         scroll.documentView = view
         scroll.drawsBackground = false
-        scroll.hasVerticalScroller = true
         scroll.autohidesScrollers = true
         return scroll
     }
@@ -127,6 +131,9 @@ struct MessageField: NSViewRepresentable {
         let c = context.coordinator
         c.parent = self
         view.setAccessibilityLabel(label)
+        view.hint = hint
+        // Chỉ có thanh cuộn khi thật sự phải cuộn; lúc ô đang thu lại thì không.
+        if scroll.hasVerticalScroller != (height > limit) { scroll.hasVerticalScroller = height > limit }
         if view.font?.pointSize != size {
             view.font = .systemFont(ofSize: size)
             c.measure(view)
@@ -134,13 +141,18 @@ struct MessageField: NSViewRepresentable {
         // Đang gõ dở trong bộ gõ thì không đụng vào chữ.
         if view.string != text, !view.hasMarkedText() {
             view.string = text
+            view.needsDisplay = true
             view.undoManager?.removeAllActions(withTarget: view.textStorage as Any)
             view.setSelectedRange(NSRange(location: (text as NSString).length, length: 0))
             c.measure(view)
         }
         if c.token != focusToken {
             c.token = focusToken
-            DispatchQueue.main.async { view.window?.makeFirstResponder(view) }
+            let take = focusToken != nil
+            DispatchQueue.main.async {
+                guard let window = view.window else { return }
+                if take { window.makeFirstResponder(view) } else if window.firstResponder === view { window.makeFirstResponder(nil) }
+            }
         }
     }
 
@@ -170,7 +182,11 @@ struct MessageField: NSViewRepresentable {
             layout.ensureLayout(for: box)
             let h = ceil(layout.usedRect(for: box).height)
             // Không đổi trạng thái SwiftUI ngay trong lúc nó đang cập nhật.
-            if abs(h - parent.height) > 0.5 { DispatchQueue.main.async { self.parent.height = h } }
+            guard abs(h - parent.height) > 0.5 else { return }
+            DispatchQueue.main.async {
+                // Gõ xuống dòng thì nở ngay để không che chữ; gửi xong mới thu lại từ từ.
+                withAnimation(h < self.parent.height ? Motion.message : nil) { self.parent.height = h }
+            }
         }
     }
 }
@@ -180,6 +196,21 @@ final class FocusTextView: NSTextView {
     var onResize: ((NSTextView) -> Void)?
     /// Shift có được giữ ở phím vừa nhấn không; Return và Shift+Return tới cùng một lệnh.
     private(set) var shift = false
+    var hint = "" { didSet { if hint != oldValue { needsDisplay = true } } }
+
+    /// Vẽ ngay trong ô để dòng mờ trùng đúng chỗ với chữ sắp gõ.
+    override func draw(_ dirty: NSRect) {
+        super.draw(dirty)
+        guard string.isEmpty, let font else { return }
+        let line = NSMutableParagraphStyle()
+        line.lineBreakMode = .byTruncatingTail
+        (hint as NSString).draw(in: bounds, withAttributes: [.font: font, .foregroundColor: NSColor.placeholderTextColor, .paragraphStyle: line])
+    }
+
+    override func didChangeText() {
+        super.didChangeText()
+        needsDisplay = true
+    }
 
     override func keyDown(with event: NSEvent) {
         shift = event.modifierFlags.contains(.shift)

@@ -12,17 +12,20 @@ struct ChatPage: View {
                 SetupView()
             } else {
                 VStack(spacing: 0) {
-                    if store.messages.isEmpty { Welcome().transition(.opacity) } else { Transcript().id(store.open) }
+                    // Cái cũ đi ngay, cái mới hiện dần.
+                    if store.messages.isEmpty {
+                        Welcome().modifier(FadeWhenBuilt())
+                    } else {
+                        Transcript().modifier(FadeWhenBuilt()).id(store.open)
+                    }
                     Composer()
                 }
             }
         }
-        .navigationTitle(store.title)
-        .toolbar { ToolbarItem(placement: .primaryAction) { ModelMenu() } }
     }
 }
 
-private struct ModelMenu: View {
+struct ModelMenu: View {
     @Environment(Store.self) private var store
 
     var body: some View {
@@ -199,6 +202,7 @@ private struct Answer: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             Text(item.model ?? "Gearo").font(.callout).foregroundStyle(.secondary)
+            .frame(minHeight: 24, alignment: .leading)
             if live, store.dropped > 0 {
                 Text(store.t("Cuộc trò chuyện dài hơn ngữ cảnh, \(store.dropped) tin cũ nhất không được dùng.",
                     "This chat is longer than the context; the \(store.dropped) oldest messages are not used."))
@@ -210,7 +214,7 @@ private struct Answer: View {
                     ProgressView().controlSize(.small).accessibilityHidden(true)
                     Text(waiting).foregroundStyle(.secondary).contentTransition(.opacity)
                 }
-                .animation(Motion.control, value: waiting)
+                .transition(.rise)
                 .onChange(of: waiting, initial: true) { announce(waiting) }
             }
             MarkdownView(text: item.text)
@@ -222,24 +226,23 @@ private struct Answer: View {
             }
             if let sources = item.sources, !live { SourcesView(sources: sources) }
             if let ended { Text(ended).font(.callout).foregroundStyle(.secondary) }
-            if !live {
-                HStack(spacing: 2) {
-                    CopyButton { item.content }
-                    if !item.content.isEmpty {
-                        Button(store.t("Lưu thành Word", "Save as Word"), systemImage: "square.and.arrow.down") { saveAsWord(item, store) }
-                            .help(store.t("Lưu thành file Word", "Save as a Word file"))
-                    }
-                    if last, store.canSend, !item.changedFiles, let open = store.open {
-                        Button(store.t("Trả lời lại", "Answer again"), systemImage: "arrow.clockwise") { store.send(.regenerate(open)) }
-                            .help(store.t("Trả lời lại", "Answer again"))
-                    }
-                    if let facts = item.facts { Text(facts).font(.caption).foregroundStyle(.secondary).monospacedDigit().padding(.leading, 6) }
+            // Luôn giữ chỗ, để trang không giật khi viết xong.
+            HStack(spacing: 2) {
+                CopyButton { item.content }
+                if !item.content.isEmpty {
+                    Button(store.t("Lưu thành Word", "Save as Word"), systemImage: "square.and.arrow.down") { saveAsWord(item, store) }
+                        .help(store.t("Lưu thành file Word", "Save as a Word file"))
                 }
-                .messageActions().transition(.opacity)
+                if last, store.canSend, !item.changedFiles, let open = store.open {
+                    Button(store.t("Trả lời lại", "Answer again"), systemImage: "arrow.clockwise") { store.send(.regenerate(open)) }
+                        .help(store.t("Trả lời lại", "Answer again"))
+                }
+                if let facts = item.facts { Text(facts).font(.caption).foregroundStyle(.secondary).monospacedDigit().padding(.leading, 6) }
             }
+            .messageActions().opacity(live ? 0 : 1).disabled(live).accessibilityHidden(live)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .animation(Motion.control, value: live)
+        .animation(Motion.control, value: live).animation(Motion.control, value: waiting)
         .accessibilityElement(children: .contain).accessibilityLabel(store.t("Câu trả lời", "Answer"))
         .onChange(of: live) { if !live { announce(store.t("Đã trả lời xong", "Answer finished")) } }
     }

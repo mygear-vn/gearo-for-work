@@ -151,3 +151,17 @@ Máy Apple M1, 16 GB, macOS 27.0, Gemma 4 E4B, ngữ cảnh 8192, thư mục 4 f
 - Model từng nói đã chuyển cả file bị từ chối, nên app tự ghi số việc chưa làm dưới câu trả lời.
 - File tạo ra đọc được bằng textutil và Quick Look của macOS; mã 0001234 giữ nguyên số 0.
 - CHƯA KIỂM THỬ: Microsoft Word và Excel, thư mục thật có hàng trăm file, ổ mạng, hộp chọn thư mục và hộp lưu Word bấm bằng tay.
+
+## Chuyển động trên macOS (30/12/2026)
+
+Máy Apple M1, 16 GB, macOS 27.0, màn hình 100 Hz, bản release tự đổi trang và đổi cuộc trò chuyện, không có công cụ điều khiển từ ngoài. Tải máy lúc đo từ 6 đến 8. Số là khoảng lặng dài nhất của luồng chính ở mỗi lần đổi.
+
+| Lúc | Trước | Sau |
+|---|---|---|
+| Mở lại một trang đã mở | 70 đến 217 ms, nằm trong hiệu ứng | 20 đến 84 ms, trước khi hiệu ứng bắt đầu |
+| Mở một trang lần đầu | 100 đến 140 ms | 94 đến 133 ms |
+| Đổi cuộc trò chuyện | chưa đo riêng | 60 đến 145 ms, trước khi hiện dần |
+| Model đang viết | p95 10,1 ms, chậm nhất 61 ms | p95 10,1 ms, chậm nhất 36 ms |
+
+- Hiệu ứng đổi trang do Core Animation chạy ngoài luồng chính.
+- CHƯA KIỂM THỬ: máy đời khác, màn hình 120 Hz, chế độ Giảm chuyển động.

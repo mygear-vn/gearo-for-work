@@ -30,6 +30,22 @@ import QuartzCore
                 store.draft = q
                 store.submit()
             }
+            // Đổi trang vài vòng sau khi trả lời xong; vòng đầu gồm cả chi phí dựng lần đầu.
+            guard let at = ProcessInfo.processInfo.environment["GEARO_BENCH_TOUR"].flatMap(Double.init) else { return }
+            for (i, page) in Array(repeating: [Page.models, .settings, .documents, .chat], count: 3).joined().enumerated() {
+                DispatchQueue.main.asyncAfter(deadline: .now() + at + Double(i) * 0.7) {
+                    log("page \(page)")
+                    store.page = page
+                }
+            }
+            for i in 0..<6 {
+                DispatchQueue.main.asyncAfter(deadline: .now() + at + 8.5 + Double(i) * 0.7) {
+                    guard !store.conversations.isEmpty else { return }
+                    let c = store.conversations[i % min(3, store.conversations.count)]
+                    log("chat \(c.title.prefix(20))")
+                    store.show(c.id)
+                }
+            }
         }
     #endif
 

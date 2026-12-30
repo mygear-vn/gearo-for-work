@@ -12,21 +12,7 @@ struct RootView: View {
         NavigationSplitView {
             Sidebar().navigationSplitViewColumnWidth(min: 200, ideal: 250, max: 360)
         } detail: {
-            // Xếp chồng thay vì safeAreaInset, để nội dung cuộn không trôi dưới thanh đang ghi.
-            VStack(spacing: 0) {
-                if recorder.state == .recording || recorder.state == .paused { RecordingBar() }
-                problem
-                ZStack {
-                    switch store.page {
-                    case .chat: ChatPage().transition(.opacity)
-                    case .documents: DocumentsPage().transition(.opacity)
-                    case .models: ModelsPage().transition(.opacity)
-                    case .settings: SettingsPage().transition(.opacity)
-                    }
-                }
-                .animation(Motion.page, value: store.page)
-            }
-            .animation(Motion.page, value: store.error).animation(Motion.page, value: recorder.active)
+            Detail(link: $link)
         }
         .onChange(of: store.settings?.theme, initial: true) { _, theme in
             NSApp.appearance =
@@ -43,10 +29,7 @@ struct RootView: View {
             if new == 0, old ?? 0 > 0 { recorder.settled() }
         }
         // Liên kết do model viết ra: hỏi trước, chỉ mở web và thư.
-        .environment(\.openURL, OpenURLAction { url in
-            if openable(url) { link = url }
-            return .handled
-        })
+        .environment(\.openURL, OpenURLAction(handler: follow))
         .alert(
             store.t("Mở liên kết trong trình duyệt?", "Open this link in your browser?"),
             isPresented: Binding { link != nil } set: { if !$0 { link = nil } }, presenting: link
@@ -58,9 +41,57 @@ struct RootView: View {
                 + store.t("Liên kết do model viết ra, chưa được kiểm chứng.", "The model wrote this link; it has not been checked."))
         }
         .overlay { if let fatal = store.fatal { FatalView(text: fatal) } }
-        .environment(\.textScale, CGFloat(store.settings?.uiScale ?? 100) / 100)
         .onAppear(perform: Diagnostics.windowAppeared)
         .onChange(of: store.error) { _, e in if let e { announce(e) } }
+    }
+
+    private func follow(_ url: URL) -> OpenURLAction.Result {
+        if openable(url) { link = url }
+        return .handled
+    }
+}
+
+/// Tách khỏi cửa sổ: đổi trang mà tính lại cả `NavigationSplitView` thì mất cỡ 50 ms.
+private struct Detail: View {
+    @Environment(Store.self) private var store
+    @Environment(Recorder.self) private var recorder
+    @Environment(\.restartCore) private var restart
+    @Binding var link: URL?
+
+    var body: some View {
+        // Xếp chồng thay vì safeAreaInset, để nội dung cuộn không trôi dưới thanh đang ghi.
+        VStack(spacing: 0) {
+            if recorder.state == .recording || recorder.state == .paused { RecordingBar() }
+            problem
+            PageHost(page: store.page) { page in
+                PageRoot(page: page).environment(store).environment(recorder).environment(\.restartCore, restart)
+                    .environment(\.openURL, OpenURLAction(handler: follow))
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+        .navigationTitle(title).navigationSubtitle(store.page == .documents ? store.workspace?.name ?? "" : "")
+        .toolbar {
+            if store.page == .chat { ToolbarItem(placement: .primaryAction) { ModelMenu() } }
+            if store.page == .documents {
+                ToolbarItem(placement: .primaryAction) { RecordButton().labelStyle(.titleAndIcon) }
+                ToolbarItem(placement: .primaryAction) { AddDocumentsButton().labelStyle(.titleAndIcon) }
+            }
+        }
+        .animation(Motion.page, value: store.error).animation(Motion.page, value: recorder.active)
+    }
+
+    private func follow(_ url: URL) -> OpenURLAction.Result {
+        if openable(url) { link = url }
+        return .handled
+    }
+
+    private var title: String {
+        switch store.page {
+        case .chat: store.title
+        case .documents: store.t("Tài liệu", "Documents")
+        case .models: "Models"
+        case .settings: store.t("Cài đặt", "Settings")
+        }
     }
 
     @ViewBuilder private var problem: some View {
@@ -73,6 +104,25 @@ struct RootView: View {
                 Button(store.t("Đóng", "Close"), systemImage: "xmark") { store.error = nil }.labelStyle(.iconOnly).buttonStyle(.borderless)
             }
         }
+    }
+}
+
+/// Gốc của một trang trong `PageHost`; môi trường của cửa sổ không tự truyền qua khung AppKit.
+private struct PageRoot: View {
+    @Environment(Store.self) private var store
+    let page: Page
+
+    var body: some View {
+        Group {
+            switch page {
+            case .chat: ChatPage()
+            case .documents: DocumentsPage()
+            case .models: ModelsPage()
+            case .settings: SettingsPage()
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .environment(\.textScale, CGFloat(store.settings?.uiScale ?? 100) / 100)
     }
 }
 
@@ -115,7 +165,6 @@ private struct FatalView: View {
 
 struct Sidebar: View {
     @Environment(Store.self) private var store
-    @State private var deleting: Conversation?
 
     var body: some View {
         @Bindable var store = store
@@ -129,31 +178,37 @@ struct Sidebar: View {
                 .buttonStyle(.borderedProminent).tint(.brand).controlSize(.large)
             }
             .padding(.horizontal, 12).padding(.vertical, 8)
-            List(selection: selection) {
-                Section(store.t("Gần đây", "Recent")) {
-                    ForEach(store.filtered) { c in
-                        Text(c.title).lineLimit(1).tag(c.id).help(c.title)
-                            .contextMenu { Button(store.t("Xóa…", "Delete…"), role: .destructive) { deleting = c } }
-                            .swipeActions { Button(store.t("Xóa", "Delete"), role: .destructive) { deleting = c } }
-                    }
-                }
-            }
-            .overlay {
-                if !store.filter.isEmpty, store.filtered.isEmpty { ContentUnavailableView.search(text: store.filter) }
-            }
+            ChatList()
             VStack(alignment: .leading, spacing: 2) {
-                row(store.t("Tài liệu", "Documents"), "doc.text.magnifyingglass", .documents)
-                row("Models", "cpu", .models)
-                row(store.t("Cài đặt", "Settings"), "gearshape", .settings)
-                if let s = store.status {
-                    Text(store.t("Chạy trên máy · RAM \(s.memoryUsed) / \(s.memoryTotal)", "On this Mac · RAM \(s.memoryUsed) / \(s.memoryTotal)"))
-                        .font(.caption).foregroundStyle(.secondary).monospacedDigit().lineLimit(1)
-                        .padding(.horizontal, 8).padding(.top, 6)
-                }
+                PageRow(title: store.t("Tài liệu", "Documents"), icon: "doc.text.magnifyingglass", page: .documents)
+                PageRow(title: "Models", icon: "cpu", page: .models)
+                PageRow(title: store.t("Cài đặt", "Settings"), icon: "gearshape", page: .settings)
+                MemoryLine()
             }
             .padding(10)
         }
         .searchable(text: $store.filter, placement: .sidebar, prompt: store.t("Tìm cuộc trò chuyện", "Search chats"))
+    }
+}
+
+/// Tách riêng để đổi trang không tính lại cả thanh bên.
+private struct ChatList: View {
+    @Environment(Store.self) private var store
+    @State private var deleting: Conversation?
+
+    var body: some View {
+        List(selection: selection) {
+            Section(store.t("Gần đây", "Recent")) {
+                ForEach(store.filtered) { c in
+                    Text(c.title).lineLimit(1).tag(c.id).help(c.title)
+                        .contextMenu { Button(store.t("Xóa…", "Delete…"), role: .destructive) { deleting = c } }
+                        .swipeActions { Button(store.t("Xóa", "Delete"), role: .destructive) { deleting = c } }
+                }
+            }
+        }
+        .overlay {
+            if !store.filter.isEmpty, store.filtered.isEmpty { ContentUnavailableView.search(text: store.filter) }
+        }
         .animation(Motion.message, value: store.filtered)
         .onDeleteCommand { deleting = store.conversations.first { $0.id == store.open } }
         .confirmationDialog(
@@ -170,15 +225,32 @@ struct Sidebar: View {
     private var selection: Binding<String?> {
         Binding { store.page == .chat ? store.open : nil } set: { if let id = $0 { store.show(id) } }
     }
+}
 
-    private func row(_ title: String, _ icon: String, _ page: Page) -> some View {
+private struct MemoryLine: View {
+    @Environment(Store.self) private var store
+
+    var body: some View {
+        if let s = store.status {
+            Text(store.t("Chạy trên máy · RAM \(s.memoryUsed) / \(s.memoryTotal)", "On this Mac · RAM \(s.memoryUsed) / \(s.memoryTotal)"))
+                .font(.caption).foregroundStyle(.secondary).monospacedDigit().lineLimit(1)
+                .padding(.horizontal, 8).padding(.top, 6)
+        }
+    }
+}
+
+private struct PageRow: View {
+    @Environment(Store.self) private var store
+    let title: String
+    let icon: String
+    let page: Page
+
+    var body: some View {
+        let here = store.page == page
         Button { store.page = page } label: {
             Label(title, systemImage: icon).frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.horizontal, 8).padding(.vertical, 6).contentShape(.rect)
         }
-        .buttonStyle(.plain)
-        .background(store.page == page ? AnyShapeStyle(.quaternary) : AnyShapeStyle(.clear), in: .rect(cornerRadius: 8))
-        .animation(Motion.control, value: store.page)
-        .accessibilityAddTraits(store.page == page ? .isSelected : [])
+        .buttonStyle(RowStyle(selected: here)).accessibilityAddTraits(here ? .isSelected : [])
     }
 }
