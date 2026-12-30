@@ -104,8 +104,8 @@ impl Inner {
                     }
                 });
                 let turns = [
-                    Turn { role: "system", content: format!("{ABOUT}\n\n{NOTES}") },
-                    Turn { role: "user", content: blocks[part.clone()].join("\n\n") },
+                    Turn::new("system", format!("{ABOUT}\n\n{NOTES}")),
+                    Turn::new("user", blocks[part.clone()].join("\n\n")),
                 ];
                 let mut text = String::new();
                 let outcome = server
@@ -133,7 +133,7 @@ impl Inner {
         });
         let content = format!("{head}\n\n{}\n\nYêu cầu: {request}", blocks.join("\n\n"));
         let used = server.count_tokens(&system).await? + server.count_tokens(&content).await? + 2 * TURN_OVERHEAD;
-        Ok((vec![Turn { role: "system", content: system }, Turn { role: "user", content }], used))
+        Ok((vec![Turn::new("system", system), Turn::new("user", content)], used))
     }
 }
 

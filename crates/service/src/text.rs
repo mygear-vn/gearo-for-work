@@ -5,6 +5,7 @@ use gfw_core::{Lang, ram};
 use gfw_models::Backend;
 use gfw_models::hardware::Hardware;
 use gfw_models::select::Fit;
+use gfw_storage::Problem;
 
 /// "Apple M1, 16 GB bộ nhớ dùng chung cho CPU và GPU"
 pub fn machine(h: &Hardware, lang: Lang) -> String {
@@ -86,5 +87,25 @@ pub fn fit_note(fit: Fit, lang: Lang) -> &'static str {
         Fit::TooBig => {
             lang.pick("Máy không đủ bộ nhớ cho model này.", "This computer does not have enough memory for it.")
         }
+    }
+}
+
+pub fn problem_text(p: Problem, lang: Lang) -> &'static str {
+    match p {
+        Problem::Missing => lang.pick("Không còn file này ở chỗ cũ.", "The file is not there."),
+        Problem::Exists => lang.pick("Đã có file khác cùng tên ở đó.", "Another file with that name is already there."),
+        Problem::Outside => lang.pick("Đã chặn vì nằm ngoài thư mục được giao.", "Blocked: outside the chosen folder."),
+        Problem::BadName => lang.pick("Tên file không hợp lệ.", "The file name is not valid."),
+        Problem::NotFile => lang.pick("Đây là thư mục, không phải file.", "This is a folder, not a file."),
+        Problem::Extension => lang.pick("Đã chặn vì đổi đuôi file.", "Blocked: it would change the file type."),
+        Problem::Denied => lang.pick("Hệ điều hành không cho phép.", "The operating system did not allow it."),
+        Problem::Disk => lang
+            .pick("Không đọc hoặc ghi được đĩa. Có thể ổ đĩa đã đầy.", "The disk could not be used. It may be full."),
+        Problem::Unreadable => lang.pick("Không đọc được chữ trong file này.", "No text could be read from this file."),
+        Problem::Empty => lang.pick("Model không viết ra nội dung nào.", "The model wrote no content."),
+        Problem::Changed => lang.pick(
+            "File đã được sửa sau khi tạo nên được giữ lại.",
+            "The file was edited after it was created, so it was kept.",
+        ),
     }
 }

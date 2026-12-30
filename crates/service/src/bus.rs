@@ -42,6 +42,21 @@ pub enum Command {
         text: String,
     },
     Regenerate(String),
+    /// Giao một thư mục cho trợ lý trong không gian đang mở; `None` là thôi giao.
+    ChooseFolder(Option<PathBuf>),
+    /// Cho phép các việc có số thứ tự trong `allow`; các việc còn lại đang chờ bị từ chối.
+    Decide {
+        message: i64,
+        allow: Vec<usize>,
+    },
+    /// Hoàn tác mọi thay đổi file của một câu trả lời.
+    Undo(i64),
+    /// Lưu câu trả lời thành file Word.
+    SaveAnswer {
+        conversation: String,
+        message: i64,
+        path: PathBuf,
+    },
     DeleteConversation(String),
     Download(String),
     PauseDownload(String),
@@ -99,11 +114,15 @@ impl Command {
             | Self::CreateWorkspace(_)
             | Self::RenameWorkspace { .. }
             | Self::SelectWorkspace(_)
+            | Self::ChooseFolder(_)
+            | Self::Undo(_)
+            | Self::SaveAnswer { .. }
             | Self::DeleteWorkspace(_) => true,
             Self::OpenConversation(_)
             | Self::Send { .. }
             | Self::EditAndResend { .. }
             | Self::Regenerate(_)
+            | Self::Decide { .. }
             | Self::Download(_)
             | Self::PauseDownload(_)
             | Self::ImportModel(_)
@@ -347,6 +366,13 @@ fn run(service: &Service, s: &Shared, events: &mpsc::Sender<Event>, command: Com
             }
         }
         Command::Regenerate(id) => service.regenerate(&id),
+        Command::ChooseFolder(path) => service.choose_folder(path),
+        Command::Decide { message, allow } => {
+            service.decide(message, allow);
+            Ok(())
+        }
+        Command::Undo(message) => service.undo(message),
+        Command::SaveAnswer { conversation, message, path } => service.save_answer(&conversation, message, &path),
         Command::DeleteConversation(id) => {
             let mut open = lock(&s.open);
             if open.as_ref() == Some(&id) {
@@ -632,6 +658,7 @@ mod tests {
                 thinking: false,
                 dropped: 0,
                 part: None,
+                first_token: None,
             });
         });
         assert!(client.send(Command::OpenConversation(Some(conversation))));

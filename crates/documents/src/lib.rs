@@ -2,6 +2,7 @@
 //! File tới từ bên ngoài nên hàm `read` chỉ được gọi trong tiến trình con có sandbox, xem `gfw_service::documents`.
 
 mod office;
+pub mod write;
 
 use gfw_core::{Error, Result};
 use serde::{Deserialize, Serialize};

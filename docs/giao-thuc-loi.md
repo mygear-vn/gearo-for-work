@@ -35,6 +35,10 @@ Thư mục dữ liệu chỉ mở được bởi một lõi; lõi thứ hai tr�
 | `writeMinutes` | id tài liệu ghi âm; mở cuộc trò chuyện mới và viết biên bản |
 | `readDocument` | id tài liệu; trả về sự kiện `document` |
 | `deleteDocument`, `selectWorkspace`, `deleteWorkspace` | id |
+| `chooseFolder` | đường dẫn thư mục giao cho trợ lý trong không gian đang mở, hoặc null để thôi giao |
+| `decide` | `{"message": số, "allow": [số thứ tự]}`: cho phép các việc này, từ chối các việc còn lại đang chờ |
+| `undo` | số của tin; hoàn tác mọi thay đổi file của câu trả lời đó |
+| `saveAnswer` | `{"conversation": id, "message": số, "path": …}`: ghi câu trả lời thành file Word, thay file đã có |
 | `createWorkspace` | tên |
 | `renameWorkspace` | `{"id": …, "name": …}` |
 | `change` | `{"key": "lang"｜"theme"｜"uiScale"｜"offlineLock"｜"contextTokens"｜"thinking"｜"useDocuments", "value": …}` |
@@ -48,8 +52,8 @@ Giao diện phải hỏi người dùng trước khi gửi `download`, `deleteMo
 | `settings` | Mọi cài đặt; kèm `status` khi câu chữ đổi theo |
 | `status` | Máy, bộ nhớ, engine, danh mục model, tiến độ tải. `found`: model ứng dụng khác đã tải (`path`, `name`, `app`, `size`, `fits`, `note`); `reading`: số file đang chờ; `readingPage`: `[đã xong, tổng số]` trang của bản quét đang nhận dạng, hoặc null; `readingTime`: `[đã nghe, độ dài]` tính theo giây của bản ghi âm; `writingPart`: `[phần, tổng số]` khi viết biên bản từ bản ghi dài |
 | `document` | Chữ đã đọc được của tài liệu: `id`, `name`, `parts` gồm `place` và `text` |
-| `library` | `workspaces`, `documents` và `conversations` của không gian đang mở, `models` đã có trên máy |
-| `conversation` | `id` và toàn bộ `messages` của cuộc đang mở. `sources` của tin: null khi không hỏi tài liệu, rỗng khi không tìm thấy |
+| `library` | `workspaces` (kèm `folder` đã giao), `documents` và `conversations` của không gian đang mở, `models` đã có trên máy |
+| `conversation` | `id` và toàn bộ `messages` của cuộc đang mở. `sources` của tin: null khi không hỏi tài liệu, rỗng khi không tìm thấy. `steps`: việc với file, gồm `number`, `kind` (`read`, `move`, `word`, `excel`, `note`), `state` (`running`, `waiting`, `done`, `refused`, `failed`, `undone`, `cancelled`), `path`, `to`, `content`, `partial`, `problem`, `file`. Có việc `waiting` thì lõi đang chờ `decide` |
 | `text` | `message`, `append` (chữ nối thêm), `thinking`, `dropped` (số tin cũ bị lược) |
 | `sendRejected` | `text` trả về ô nhập nguyên văn, kèm `error` |
 | `failed` | `error`: việc vừa làm không thành |

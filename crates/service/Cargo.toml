@@ -18,9 +18,11 @@ gfw-storage.workspace = true
 gfw-models.workspace = true
 gfw-inference.workspace = true
 serde_json.workspace = true
+sha2.workspace = true
 sysinfo.workspace = true
 tokio.workspace = true
 tokio-util.workspace = true
+unicode-normalization.workspace = true
 uuid.workspace = true
 
 [dev-dependencies]

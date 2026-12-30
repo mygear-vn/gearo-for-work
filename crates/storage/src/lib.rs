@@ -54,6 +54,7 @@ CREATE TRIGGER chunk_removed AFTER DELETE ON chunks BEGIN DELETE FROM chunk_inde
 ALTER TABLE messages ADD COLUMN sources TEXT;
 ",
     "ALTER TABLE messages ADD COLUMN recording TEXT;",
+    "ALTER TABLE messages ADD COLUMN steps TEXT; ALTER TABLE workspaces ADD COLUMN folder TEXT;",
 ];
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -122,12 +123,83 @@ pub struct Message {
     pub sources: Option<Vec<Passage>>,
     /// Tin này yêu cầu viết biên bản từ bản ghi âm ở đường dẫn này.
     pub recording: Option<PathBuf>,
+    /// Việc đã làm với file khi trả lời tin này.
+    pub steps: Option<Steps>,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum StepKind {
+    #[default]
+    Read,
+    Move,
+    Word,
+    Excel,
+    Note,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum StepState {
+    #[default]
+    Running,
+    /// Chờ người dùng cho phép.
+    Waiting,
+    Done,
+    Refused,
+    Failed,
+    Undone,
+}
+
+/// Lý do một việc với file không thành.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Problem {
+    Missing,
+    Exists,
+    Outside,
+    BadName,
+    NotFile,
+    Extension,
+    Denied,
+    Disk,
+    Unreadable,
+    Empty,
+    /// File đã bị sửa sau khi tạo.
+    Changed,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Step {
+    pub kind: StepKind,
+    pub state: StepState,
+    /// Đường dẫn trong thư mục được giao.
+    pub path: String,
+    pub to: Option<String>,
+    /// Nội dung file mới, đúng như người dùng thấy lúc duyệt.
+    pub content: Option<String>,
+    pub problem: Option<Problem>,
+    /// Chỉ đọc được một phần file.
+    pub partial: bool,
+    /// Thư mục con đã tạo cho việc này.
+    pub made: Vec<String>,
+    /// SHA-256 của file đã tạo, để biết nó còn nguyên trước khi hoàn tác.
+    pub hash: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Steps {
+    pub root: PathBuf,
+    pub list: Vec<Step>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Workspace {
     pub id: String,
     pub name: String,
+    /// Thư mục đã giao cho trợ lý.
+    pub folder: Option<PathBuf>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -236,15 +308,20 @@ impl Storage {
     }
 
     pub fn workspaces(&self) -> Result<Vec<Workspace>> {
-        self.list("SELECT id,name FROM workspaces ORDER BY created_at, rowid", [], |r| {
-            Ok(Workspace { id: r.get(0)?, name: r.get(1)? })
+        self.list("SELECT id,name,folder FROM workspaces ORDER BY created_at, rowid", [], |r| {
+            Ok(Workspace { id: r.get(0)?, name: r.get(1)?, folder: r.get::<_, Option<String>>(2)?.map(PathBuf::from) })
         })
     }
 
     pub fn create_workspace(&self, name: &str) -> Result<String> {
         let id = uuid::Uuid::new_v4().to_string();
-        self.exec("INSERT INTO workspaces VALUES(?1,?2,?3)", params![id, name, now()])?;
+        self.exec("INSERT INTO workspaces(id,name,created_at) VALUES(?1,?2,?3)", params![id, name, now()])?;
         Ok(id)
+    }
+
+    pub fn set_folder(&self, workspace: &str, folder: Option<&Path>) -> Result<()> {
+        let folder = folder.map(|f| f.to_str().ok_or_else(|| Error::InvalidFile("path is not valid UTF-8".into())));
+        self.exec("UPDATE workspaces SET folder=?2 WHERE id=?1", params![workspace, folder.transpose()?]).map(drop)
     }
 
     pub fn rename_workspace(&self, id: &str, name: &str) -> Result<()> {
@@ -376,7 +453,7 @@ impl Storage {
 
     pub fn messages(&self, conversation: &str) -> Result<Vec<Message>> {
         self.list(
-            "SELECT seq,role,content,status,model,tokens,tokens_per_sec,first_token_ms,sources,recording FROM messages
+            "SELECT seq,role,content,status,model,tokens,tokens_per_sec,first_token_ms,sources,recording,steps FROM messages
              WHERE conversation_id=?1 AND superseded=0 ORDER BY seq",
             [conversation],
             |r| {
@@ -395,6 +472,7 @@ impl Storage {
                     metrics,
                     sources: r.get::<_, Option<String>>(8)?.and_then(|s| serde_json::from_str(&s).ok()),
                     recording: r.get::<_, Option<String>>(9)?.map(PathBuf::from),
+                    steps: r.get::<_, Option<String>>(10)?.and_then(|s| serde_json::from_str(&s).ok()),
                 })
             },
         )
@@ -438,6 +516,20 @@ impl Storage {
     pub fn set_sources(&self, message: i64, sources: &[Passage]) -> Result<()> {
         let json = serde_json::to_string(sources).map_err(|e| Error::Storage(e.to_string()))?;
         self.exec("UPDATE messages SET sources=?2 WHERE seq=?1", params![message, json]).map(drop)
+    }
+
+    pub fn set_steps(&self, message: i64, steps: &Steps) -> Result<()> {
+        let json = serde_json::to_string(steps).map_err(|e| Error::Storage(e.to_string()))?;
+        self.exec("UPDATE messages SET steps=?2 WHERE seq=?1", params![message, json]).map(drop)
+    }
+
+    pub fn steps(&self, message: i64) -> Result<Option<Steps>> {
+        let json: Option<Option<String>> = self
+            .db()
+            .query_row("SELECT steps FROM messages WHERE seq=?1", [message], |r| r.get(0))
+            .optional()
+            .map_err(sql)?;
+        json.flatten().map(|j| serde_json::from_str(&j).map_err(|e| Error::Storage(e.to_string()))).transpose()
     }
 
     pub fn set_recording(&self, message: i64, path: &Path) -> Result<()> {

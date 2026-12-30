@@ -155,6 +155,7 @@ mod tests {
             metrics: None,
             sources: None,
             recording: None,
+            steps: None,
         }
     }
 

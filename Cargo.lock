@@ -2508,10 +2508,12 @@ dependencies = [
  "gfw-storage",
  "serde",
  "serde_json",
+ "sha2 0.11.3",
  "sysinfo 0.40.5",
  "tempfile",
  "tokio",
  "tokio-util",
+ "unicode-normalization",
  "uuid",
 ]
 

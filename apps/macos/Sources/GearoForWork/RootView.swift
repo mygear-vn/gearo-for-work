@@ -119,22 +119,8 @@ struct Sidebar: View {
 
     var body: some View {
         @Bindable var store = store
-        List(selection: selection) {
-            Section(store.t("Gần đây", "Recent")) {
-                ForEach(store.filtered) { c in
-                    Text(c.title).lineLimit(1).tag(c.id).help(c.title)
-                        .contextMenu { Button(store.t("Xóa…", "Delete…"), role: .destructive) { deleting = c } }
-                        .swipeActions { Button(store.t("Xóa", "Delete"), role: .destructive) { deleting = c } }
-                }
-            }
-        }
-        .overlay {
-            if !store.filter.isEmpty, store.filtered.isEmpty { ContentUnavailableView.search(text: store.filter) }
-        }
-        .searchable(text: $store.filter, placement: .sidebar, prompt: store.t("Tìm cuộc trò chuyện", "Search chats"))
-        .animation(Motion.message, value: store.filtered)
-        .onDeleteCommand { deleting = store.conversations.first { $0.id == store.open } }
-        .safeAreaInset(edge: .top, spacing: 0) {
+        // Nằm ngoài danh sách, để tên cuộc trò chuyện không cuộn xuống dưới các nút.
+        VStack(spacing: 0) {
             VStack(spacing: 8) {
                 WorkspaceMenu()
                 Button { store.show(nil) } label: {
@@ -143,8 +129,18 @@ struct Sidebar: View {
                 .buttonStyle(.borderedProminent).tint(.brand).controlSize(.large)
             }
             .padding(.horizontal, 12).padding(.vertical, 8)
-        }
-        .safeAreaInset(edge: .bottom, spacing: 0) {
+            List(selection: selection) {
+                Section(store.t("Gần đây", "Recent")) {
+                    ForEach(store.filtered) { c in
+                        Text(c.title).lineLimit(1).tag(c.id).help(c.title)
+                            .contextMenu { Button(store.t("Xóa…", "Delete…"), role: .destructive) { deleting = c } }
+                            .swipeActions { Button(store.t("Xóa", "Delete"), role: .destructive) { deleting = c } }
+                    }
+                }
+            }
+            .overlay {
+                if !store.filter.isEmpty, store.filtered.isEmpty { ContentUnavailableView.search(text: store.filter) }
+            }
             VStack(alignment: .leading, spacing: 2) {
                 row(store.t("Tài liệu", "Documents"), "doc.text.magnifyingglass", .documents)
                 row("Models", "cpu", .models)
@@ -157,6 +153,9 @@ struct Sidebar: View {
             }
             .padding(10)
         }
+        .searchable(text: $store.filter, placement: .sidebar, prompt: store.t("Tìm cuộc trò chuyện", "Search chats"))
+        .animation(Motion.message, value: store.filtered)
+        .onDeleteCommand { deleting = store.conversations.first { $0.id == store.open } }
         .confirmationDialog(
             store.t("Xóa cuộc trò chuyện này?", "Delete this chat?"),
             isPresented: Binding { deleting != nil } set: { if !$0 { deleting = nil } }, presenting: deleting

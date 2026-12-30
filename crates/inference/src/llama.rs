@@ -2,7 +2,7 @@
 //! hệ điều hành hỗ trợ. Kênh nói chuyện là Unix socket trong thư mục 0700; riêng Windows dùng
 //! cổng 127.0.0.1 do hệ điều hành chọn, đọc từ log của chính tiến trình con.
 
-use crate::chat::{self, Delta, Outcome, Turn};
+use crate::chat::{self, Ask, Delta, Outcome, Turn};
 use gfw_core::{Error, Result, private_dir};
 use gfw_security::sandbox::{self, Isolation, Spec};
 use serde::Deserialize;
@@ -308,7 +308,11 @@ impl LlamaServer {
         thinking: bool,
         on: impl FnMut(Delta),
     ) -> Result<Outcome> {
-        let r = chat::stream(&self.client, &self.base, &self.key, turns, max_tokens, thinking, on).await;
+        self.ask(Ask { turns, max_tokens, thinking, tools: None }, on).await
+    }
+
+    pub async fn ask(&mut self, ask: Ask<'_>, on: impl FnMut(Delta)) -> Result<Outcome> {
+        let r = chat::stream(&self.client, &self.base, &self.key, ask, on).await;
         if r.is_err() {
             // Kết nối thường đứt trước khi hệ điều hành báo tiến trình đã thoát.
             for _ in 0..10 {
@@ -407,7 +411,7 @@ mod tests {
         assert!(s.base.starts_with("http://127.0.0.1:"));
         let bare = s.client.post(format!("{}/tokenize", s.base)).body("{}").send().await.unwrap();
         assert_eq!(bare.status(), 401, "không có khóa thì không được phục vụ");
-        let turns = [Turn { role: "user", content: "Xin chào".into() }];
+        let turns = [Turn::new("user", "Xin chào")];
         let mut text = String::new();
         s.chat(&turns, 32, false, |d| {
             if let Delta::Text(t) = d {

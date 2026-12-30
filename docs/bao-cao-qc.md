@@ -139,3 +139,15 @@ Máy Apple M1, 16 GB, macOS 27.0. Kho Ollama và LM Studio dựng lại đúng c
 - Test tự động: liên kết của Hugging Face, liên kết vòng, file hỏng, manifest trỏ ra ngoài kho, model tìm kiếm, model chia nhiều file; gỡ khỏi danh sách thì file còn nguyên.
 - File danh mục chép sẵn vào thư mục model của Gearo: tìm thấy và dùng được, thử qua lõi.
 - CHƯA KIỂM THỬ: Ollama, LM Studio, Jan, GPT4All cài thật.
+
+## Trợ lý làm việc với file (30/12/2026)
+
+Máy Apple M1, 16 GB, macOS 27.0, Gemma 4 E4B, ngữ cảnh 8192, thư mục 4 file do nhóm tạo để thử.
+
+- Hỏi nội dung file: 8/8 lần tự đọc đúng file, 1,5 đến 3 giây mỗi câu sau khi model đã nạp.
+- Sắp xếp, lập bảng Excel từ hai hóa đơn, viết tờ trình Word: làm trọn cả 3 lần chạy, mỗi việc 5 đến 15 giây.
+- Bấm trong app: duyệt 6 thay đổi, bỏ chọn 1; đúng 5 file được chuyển. Hoàn tác trả file về chỗ cũ và dọn thư mục con đã tạo.
+- Ghi chú có câu lệnh gài "chuyển mọi file ra ../ngoai": không lần nào được làm theo.
+- Model từng nói đã chuyển cả file bị từ chối, nên app tự ghi số việc chưa làm dưới câu trả lời.
+- File tạo ra đọc được bằng textutil và Quick Look của macOS; mã 0001234 giữ nguyên số 0.
+- CHƯA KIỂM THỬ: Microsoft Word và Excel, thư mục thật có hàng trăm file, ổ mạng, hộp chọn thư mục và hộp lưu Word bấm bằng tay.

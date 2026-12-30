@@ -13,6 +13,7 @@ public final class MessageItem: Identifiable {
     public private(set) var model: String?
     public private(set) var facts: String?
     public private(set) var sources: [Source]?
+    public private(set) var steps: [Step]?
     @ObservationIgnored private var parsed: MarkdownStream?
     public private(set) var version = 0
 
@@ -20,6 +21,10 @@ public final class MessageItem: Identifiable {
         (id, role, content, state) = (m.id, m.role, m.content, m.state)
         update(m)
     }
+
+    /// Câu trả lời đã đổi file thì phải hoàn tác trước khi bỏ nó.
+    public var changedFiles: Bool { steps?.contains { $0.kind != .read && $0.state == .done } == true }
+    public var asksPermission: Bool { steps?.contains { $0.state == .waiting } == true }
 
     /// Tin chưa hiện ra thì chưa tốn công phân tích.
     public var text: MarkdownStream {
@@ -43,6 +48,7 @@ public final class MessageItem: Identifiable {
         if state != m.state { state = m.state }
         model = m.model
         if sources != m.sources { sources = m.sources }
+        if steps != m.steps { steps = m.steps }
         if let n = m.tokens, let speed = m.tokensPerSec, n > 0 { facts = "\(n) token · \(Int(speed.rounded())) token/s" }
     }
 }
@@ -162,7 +168,9 @@ public final class Store {
     }
     public var workspace: Workspace? { workspaces.first { $0.id == settings?.workspace } }
     /// Câu hỏi sắp gửi có được tìm trong tài liệu không.
-    public var asksDocuments: Bool { settings?.useDocuments == true && !documents.isEmpty }
+    public var asksDocuments: Bool { settings?.useDocuments == true && !documents.isEmpty && folder == nil }
+    /// Thư mục đã giao trong không gian đang mở.
+    public var folder: String? { workspace?.folder }
     /// Khớp không phân biệt hoa thường và dấu, để gõ "hop dong" vẫn ra "Hợp đồng".
     public var filtered: [Conversation] {
         let f = filter.trimmingCharacters(in: .whitespaces).replacing("đ", with: "d").replacing("Đ", with: "D")

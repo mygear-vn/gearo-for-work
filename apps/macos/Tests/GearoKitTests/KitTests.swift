@@ -88,11 +88,13 @@ private let sample = """
     #expect(try json(.change(.offlineLock(true))) == ["cmd": "change", "arg": ["key": "offlineLock", "value": true]])
     #expect(try json(.addRecording(path: "/h.aac", workspace: "w")) == ["cmd": "addRecording", "arg": ["path": "/h.aac", "workspace": "w"]])
     #expect(try json(.useFound("/m.gguf")) == ["cmd": "useFound", "arg": "/m.gguf"])
+    #expect(try json(.chooseFolder(nil)) == ["cmd": "chooseFolder", "arg": NSNull()])
+    #expect(try json(.decide(message: 7, allow: [0, 2])) == ["cmd": "decide", "arg": ["message": 7, "allow": [0, 2]]])
     #expect(String(decoding: Command.stop.line, as: UTF8.self) == #"{"cmd":"stop"}"#)
 }
 
 private func message(_ id: Int64, _ role: Message.Role, _ text: String) -> Message {
-    Message(id: id, role: role, content: text, state: .done, model: nil, tokens: nil, tokensPerSec: nil, sources: nil)
+    Message(id: id, role: role, content: text, state: .done, model: nil, tokens: nil, tokensPerSec: nil, sources: nil, steps: nil)
 }
 
 @MainActor @Test func streamAppendsAndKeepsRows() {
@@ -194,4 +196,19 @@ func talksToTheRealCore() async throws {
     #expect(s.viewing?.parts.first?.place == "ghi âm, 0:26")
     let line = String(decoding: Command.renameWorkspace(id: "w2", name: "Nhân sự").line, as: UTF8.self)
     #expect(line.contains(#""name":"Nhân sự""#) && line.contains("renameWorkspace"))
+}
+
+@MainActor @Test func fileWorkFollowsTheCore() throws {
+    func event(_ json: String) throws -> Event { try JSONDecoder().decode(Event.self, from: Data(json.utf8)) }
+    let s = Store()
+    s.apply(try event(#"{"type":"settings","lang":"vi","theme":"dark","uiScale":100,"offlineLock":false,"contextTokens":8192,"thinking":false,"activeModel":null,"workspace":"default","useDocuments":true}"#))
+    s.apply(try event(#"{"type":"library","workspaces":[{"id":"default","name":"Cá nhân","folder":"/a/Hồ sơ"}],"documents":[{"id":"d","name":"a.pdf","path":"/a.pdf","size":"1 KB","chunks":2,"recording":false}],"conversations":[],"models":[]}"#))
+    #expect(s.folder == "/a/Hồ sơ" && !s.asksDocuments)
+    func answer(_ state: String, _ step: String) throws -> Event {
+        try event(#"{"type":"conversation","id":"1","messages":[{"id":1,"role":"assistant","content":"","state":"\#(state)","steps":[{"number":0,"kind":"move","state":"\#(step)","path":"a.txt","to":"b/a.txt","content":null,"partial":false,"problem":null,"file":"/a/Hồ sơ/a.txt"}]}]}"#)
+    }
+    s.apply(try answer("streaming", "waiting"))
+    #expect(s.messages[0].asksPermission && !s.messages[0].changedFiles)
+    s.apply(try answer("done", "done"))
+    #expect(!s.messages[0].asksPermission && s.messages[0].changedFiles)
 }

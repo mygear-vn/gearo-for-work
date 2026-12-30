@@ -47,6 +47,13 @@ private struct Welcome: View {
     @Environment(Store.self) private var store
 
     private var starters: [String] {
+        if store.folder != nil {
+            return store.lang == .vi
+                ? ["Sắp xếp các file vào thư mục con theo loại.", "Đọc các hóa đơn rồi lập bảng tính Excel gồm số hóa đơn, ngày, số tiền.",
+                    "Viết tờ trình Word dựa trên file "]
+                : ["Sort the files into subfolders by type.", "Read the invoices and make an Excel sheet with number, date and amount.",
+                    "Write a Word memo based on the file "]
+        }
         if store.asksDocuments {
             return store.lang == .vi
                 ? ["Tài liệu quy định thế nào về ", "Tìm các mốc thời gian và số tiền liên quan tới ", "Tóm tắt nội dung chính về "]
@@ -170,11 +177,13 @@ private struct Answer: View {
     private var live: Bool { item.state == .streaming }
 
     private var waiting: String? {
-        guard live, item.content.isEmpty else { return nil }
+        guard live, !item.asksPermission, item.content.isEmpty || item.steps != nil else { return nil }
+        if item.steps?.contains(where: { $0.state == .running }) == true { return store.t("Đang đọc file…", "Reading a file…") }
         if store.status?.engineState != .ready { return store.t("Đang nạp model vào bộ nhớ…", "Loading the model into memory…") }
         if let p = store.status?.writingPart, p.count == 2 {
             return store.t("Đang ghi ý chính, phần \(p[0]) trong \(p[1])", "Taking notes, part \(p[0]) of \(p[1])")
         }
+        if item.steps?.isEmpty == false { return store.t("Đang làm tiếp…", "Working…") }
         return store.thinking ? store.t("Đang suy luận…", "Thinking…") : store.t("Đang đọc câu hỏi…", "Reading your message…")
     }
 
@@ -195,6 +204,7 @@ private struct Answer: View {
                     "This chat is longer than the context; the \(store.dropped) oldest messages are not used."))
                     .font(.callout).foregroundStyle(.secondary)
             }
+            if let steps = item.steps, !steps.isEmpty { StepsView(item: item, steps: steps) }
             if let waiting {
                 HStack(spacing: 8) {
                     ProgressView().controlSize(.small).accessibilityHidden(true)
@@ -204,12 +214,22 @@ private struct Answer: View {
                 .onChange(of: waiting, initial: true) { announce(waiting) }
             }
             MarkdownView(text: item.text)
+            if !live, let left = item.steps?.filter({ [.refused, .failed, .cancelled].contains($0.state) && $0.kind != .read }).count, left > 0 {
+                // Model đôi khi kể là đã làm cả việc bị từ chối.
+                Label(store.t("\(left) thay đổi chưa được làm. Danh sách ở trên là đúng, kể cả khi câu trả lời nói khác.",
+                    "\(left) changes were not made. The list above is right, even if the answer says otherwise."), systemImage: "info.circle")
+                    .font(.callout).foregroundStyle(.secondary)
+            }
             if let sources = item.sources, !live { SourcesView(sources: sources) }
             if let ended { Text(ended).font(.callout).foregroundStyle(.secondary) }
             if !live {
                 HStack(spacing: 2) {
                     CopyButton { item.content }
-                    if last, store.canSend, let open = store.open {
+                    if !item.content.isEmpty {
+                        Button(store.t("Lưu thành Word", "Save as Word"), systemImage: "square.and.arrow.down") { saveAsWord(item, store) }
+                            .help(store.t("Lưu thành file Word", "Save as a Word file"))
+                    }
+                    if last, store.canSend, !item.changedFiles, let open = store.open {
                         Button(store.t("Trả lời lại", "Answer again"), systemImage: "arrow.clockwise") { store.send(.regenerate(open)) }
                             .help(store.t("Trả lời lại", "Answer again"))
                     }

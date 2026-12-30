@@ -11,6 +11,8 @@ public struct Conversation: Decodable, Sendable, Identifiable, Equatable {
 
 public struct Workspace: Decodable, Sendable, Identifiable, Equatable {
     public let id, name: String
+    /// Thư mục đã giao cho trợ lý.
+    public let folder: String?
 }
 
 public struct Document: Decodable, Sendable, Identifiable, Equatable {
@@ -52,6 +54,21 @@ public struct Message: Decodable, Sendable, Equatable {
     public let tokensPerSec: Double?
     /// `nil` khi không hỏi tài liệu; rỗng khi tìm mà không thấy.
     public let sources: [Source]?
+    /// Việc đã làm với file; `nil` khi không giao thư mục.
+    public let steps: [Step]?
+}
+
+public struct Step: Decodable, Sendable, Identifiable, Equatable {
+    public enum Kind: String, Decodable, Sendable { case read, move, word, excel, note }
+    public enum State: String, Decodable, Sendable { case running, waiting, done, refused, failed, undone, cancelled }
+    public let number: Int
+    public let kind: Kind
+    public let state: State
+    /// `file` là đường dẫn đầy đủ hiện tại.
+    public let path, file: String
+    public let to, content, problem: String?
+    public let partial: Bool
+    public var id: Int { number }
 }
 
 public struct Transfer: Decodable, Sendable, Equatable {
@@ -196,6 +213,8 @@ public enum Command: Sendable, Equatable {
     case unload, loadAudit, stop
     case addRecording(path: String, workspace: String)
     case exportAudit(String), addDocuments([String]), deleteDocument(String), readDocument(String), writeMinutes(String), stopReading
+    case chooseFolder(String?), decide(message: Int64, allow: [Int]), undo(Int64)
+    case saveAnswer(conversation: String, message: Int64, path: String)
     case createWorkspace(String), renameWorkspace(id: String, name: String), selectWorkspace(String), deleteWorkspace(String)
     case change(Change)
 
@@ -233,6 +252,11 @@ public enum Command: Sendable, Equatable {
             case .deleteDocument(let id): ("deleteDocument", id)
             case .readDocument(let id): ("readDocument", id)
             case .writeMinutes(let id): ("writeMinutes", id)
+            case .chooseFolder(let path): ("chooseFolder", path ?? NSNull())
+            case .decide(let m, let allow): ("decide", ["message": m, "allow": allow] as [String: Any])
+            case .undo(let m): ("undo", m)
+            case .saveAnswer(let c, let m, let path):
+                ("saveAnswer", ["conversation": c, "message": m, "path": path] as [String: Any])
             case .createWorkspace(let name): ("createWorkspace", name)
             case .renameWorkspace(let id, let name): ("renameWorkspace", ["id": id, "name": name])
             case .selectWorkspace(let id): ("selectWorkspace", id)

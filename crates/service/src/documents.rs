@@ -262,7 +262,7 @@ impl Inner {
     }
 
     /// Lớp chữ của file, thêm phần nhận dạng cho trang quét. Lỗi đi kèm nghĩa là còn trang chưa đọc được.
-    async fn read(&self, path: &Path) -> Result<(Vec<Section>, Option<Error>)> {
+    pub(crate) async fn read(&self, path: &Path) -> Result<(Vec<Section>, Option<Error>)> {
         if is_recording(path) {
             let (heard, error) = self.listen(path).await;
             if heard.is_empty() {

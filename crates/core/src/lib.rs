@@ -84,6 +84,14 @@ pub enum Error {
     /// Nhiều file trong cùng một lần thêm: tên và lý do.
     #[error("{} documents could not be read", .0.len())]
     Documents(Vec<(String, Error)>),
+    #[error("the folder is gone")]
+    FolderGone,
+    #[error("the folder is too wide")]
+    FolderTooWide,
+    #[error("too many steps")]
+    TooManySteps,
+    #[error("undo the file changes first")]
+    UndoFirst,
     #[error("unsafe archive: {0}")]
     UnsafeArchive(String),
     #[error("unsupported platform: {0}")]
@@ -243,6 +251,30 @@ impl Error {
                 };
                 shown.join("\n") + &tail
             }
+            Error::FolderGone => lang
+                .pick(
+                    "Không mở được thư mục đã giao. Có thể nó đã bị chuyển, đổi tên hoặc ổ đĩa chưa cắm. Hãy chọn lại thư mục.",
+                    "The chosen folder cannot be opened. It may have been moved or renamed, or its disk is not connected. Choose it again.",
+                )
+                .into(),
+            Error::FolderTooWide => lang
+                .pick(
+                    "Không giao được thư mục này vì nó chứa cả ổ đĩa, thư mục người dùng hoặc dữ liệu của ứng dụng. Hãy chọn một thư mục công việc cụ thể.",
+                    "This folder cannot be used: it covers a whole disk, your home folder or app data. Choose a specific work folder.",
+                )
+                .into(),
+            Error::TooManySteps => lang
+                .pick(
+                    "Đã dừng vì yêu cầu cần quá nhiều bước. Những việc đã làm vẫn còn; gửi tiếp phần còn lại hoặc chia nhỏ yêu cầu.",
+                    "Stopped: the request needed too many steps. What was done is kept; send the rest or split the request.",
+                )
+                .into(),
+            Error::UndoFirst => lang
+                .pick(
+                    "Câu trả lời này đã thay đổi file. Hãy hoàn tác trước, rồi sửa hoặc trả lời lại.",
+                    "This answer changed files. Undo the changes first, then edit or answer again.",
+                )
+                .into(),
             Error::UnsafeArchive(d) => lang.pick(
                 format!("Gói cài đặt có nội dung không an toàn nên đã bị từ chối: {d}"),
                 format!("The package was rejected because its contents are unsafe: {d}"),

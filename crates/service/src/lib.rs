@@ -1,8 +1,10 @@
 //! Lớp ứng dụng: nối giao diện với lưu trữ, model và engine.
 //! Giao diện chỉ đi qua `bus`; `Service` là lõi chạy phía sau.
 
+mod agent;
 pub mod bus;
 pub mod documents;
+mod files;
 mod generate;
 pub mod guard;
 mod minutes;
@@ -13,7 +15,8 @@ pub use gfw_core as core;
 pub use gfw_models as models;
 pub use gfw_security::sandbox::Isolation;
 pub use gfw_storage::{
-    AuditEntry, Conversation, Document, Message, Metrics, ModelRecord, Passage, Role, Status, Workspace,
+    AuditEntry, Conversation, Document, Message, Metrics, ModelRecord, Passage, Problem, Role, Status, Step, StepKind,
+    StepState, Workspace,
 };
 
 use gfw_core::{Error, Paths, Result, Settings};
@@ -72,6 +75,7 @@ pub struct Generation {
     pub dropped: usize,
     /// (phần đang đọc, tổng số) khi bản ghi âm dài hơn ngữ cảnh.
     pub part: Option<(usize, usize)>,
+    pub first_token: Option<Duration>,
 }
 
 /// Trạng thái thay đổi liên tục; `bus` gửi phần khác biệt cho giao diện.
@@ -109,6 +113,8 @@ struct Inner {
     guard: Mutex<Option<guard::Guard>>,
     transfers: Mutex<HashMap<String, CancellationToken>>,
     generation: Mutex<CancellationToken>,
+    /// Tin đang chờ người dùng duyệt thay đổi file.
+    decision: Mutex<Option<(i64, tokio::sync::oneshot::Sender<Vec<usize>>)>>,
     /// Dừng việc đọc tài liệu đang chạy.
     reading: Mutex<CancellationToken>,
     scanning: tokio::sync::Mutex<()>,
@@ -320,6 +326,7 @@ impl Service {
             guard: Mutex::default(),
             transfers: Mutex::default(),
             generation: Mutex::default(),
+            decision: Mutex::default(),
             reading: Mutex::default(),
             scanning: tokio::sync::Mutex::default(),
             wake: Box::new(wake),
@@ -743,6 +750,7 @@ impl Service {
     /// Sửa một tin nhắn đã gửi rồi trả lời lại từ đó.
     pub fn edit_and_resend(&self, conversation: &str, message_id: i64, text: &str) -> Result<()> {
         let model = self.ready_to_generate()?;
+        self.nothing_to_undo(conversation, message_id)?;
         // Sửa lời yêu cầu biên bản thì vẫn là biên bản của bản ghi đó.
         let recording = self.messages(conversation)?.into_iter().find(|m| m.id == message_id).and_then(|m| m.recording);
         self.inner.storage.supersede_from(conversation, message_id)?;
@@ -757,6 +765,7 @@ impl Service {
     pub fn regenerate(&self, conversation: &str) -> Result<()> {
         let model = self.ready_to_generate()?;
         if let Some(last) = self.messages(conversation)?.last().filter(|m| m.role == Role::Assistant) {
+            self.nothing_to_undo(conversation, last.id)?;
             self.inner.storage.supersede_from(conversation, last.id)?;
         }
         self.generate(conversation, model)
@@ -791,6 +800,7 @@ impl Service {
                 thinking: false,
                 dropped: 0,
                 part: None,
+                first_token: None,
             });
         });
         let conversation = conversation.to_string();

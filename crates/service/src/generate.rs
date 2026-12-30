@@ -3,7 +3,7 @@
 use crate::documents::{RULES, with_passages};
 use crate::{Engine, Inner, guard, lock};
 use gfw_core::{Error, Result};
-use gfw_inference::chat::{Delta, Turn};
+use gfw_inference::chat::{Ask, Delta, Outcome, Turn};
 use gfw_inference::llama::{LlamaServer, Load};
 use gfw_models::catalog;
 use gfw_storage::{Metrics, ModelRecord, Passage, Role, Status};
@@ -11,6 +11,7 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 use tokio_util::sync::CancellationToken;
 
+pub(crate) const SYSTEM_HEAD: &str = "Bạn là Gearo, trợ lý công việc chạy ngay trên máy của người dùng.";
 const SYSTEM: &str = "Bạn là Gearo, trợ lý công việc chạy ngay trên máy của người dùng. \
 Trả lời bằng ngôn ngữ người dùng đang viết, rõ ràng và đi thẳng vào việc. \
 Bạn không truy cập được Internet, file hay ứng dụng nào trên máy; nếu cần dữ liệu, hãy đề nghị người dùng dán vào. \
@@ -79,18 +80,36 @@ impl Inner {
             }
         });
 
+        let result = self.respond(server, conversation, message_id, settings.thinking).await;
+        if matches!(result, Err(Error::EngineExited(_) | Error::OutOfMemory(_))) {
+            *guard = None;
+        }
+        let outcome = result?;
+        let first_token = lock(&self.live).generation.as_ref().and_then(|g| g.first_token).unwrap_or_default();
+        let metrics = Metrics {
+            tokens: outcome.tokens,
+            tokens_per_sec: outcome.tokens_per_sec,
+            first_token_ms: first_token.as_millis() as u32,
+        };
+        Ok((outcome.truncated, metrics))
+    }
+
+    async fn respond(
+        &self,
+        server: &mut LlamaServer,
+        conversation: &str,
+        message_id: i64,
+        thinking: bool,
+    ) -> Result<Outcome> {
         let asked = self.storage.messages(conversation)?.into_iter().rfind(|m| m.id < message_id);
         let minutes = asked.and_then(|m| Some((m.recording?, m.content)));
+        let workspace = self.storage.workspace_of(conversation)?;
+        let folder = self.storage.workspaces()?.into_iter().find(|w| w.id == workspace).and_then(|w| w.folder);
         let (turns, used, dropped) = if let Some((recording, request)) = minutes {
-            match self.minutes(server, conversation, message_id, &recording, &request).await {
-                Ok((turns, used)) => (turns, used, 0),
-                Err(e) => {
-                    if matches!(e, Error::EngineExited(_) | Error::OutOfMemory(_)) {
-                        *guard = None;
-                    }
-                    return Err(e);
-                }
-            }
+            let (turns, used) = self.minutes(server, conversation, message_id, &recording, &request).await?;
+            (turns, used, 0)
+        } else if let Some(folder) = folder {
+            return self.work_in_folder(server, conversation, message_id, &folder, thinking).await;
         } else {
             let passages = self.passages(server, conversation, message_id).await?;
             if let Some(p) = &passages {
@@ -104,21 +123,34 @@ impl Inner {
                 g.dropped = dropped;
             }
         });
+        let max_tokens = server.context.saturating_sub(used).max(1);
+        self.speak(server, message_id, Ask { turns: &turns, max_tokens, thinking, tools: None }).await
+    }
 
+    /// Hỏi model và đưa chữ ra màn hình dần. Chữ của lượt sau nối tiếp lượt trước thành đoạn mới.
+    pub(crate) async fn speak(&self, server: &mut LlamaServer, message_id: i64, ask: Ask<'_>) -> Result<Outcome> {
         let started = Instant::now();
-        let mut first_token = None;
         let mut saved = Instant::now();
-        let outcome = server
-            .chat(&turns, server.context.saturating_sub(used).max(1), settings.thinking, |d| {
-                first_token.get_or_insert_with(|| started.elapsed());
+        let mut fresh = true;
+        server
+            .ask(ask, |d| {
                 let mut snapshot = None;
                 self.live(|l| {
                     let Some(g) = &mut l.generation else { return };
+                    g.first_token.get_or_insert_with(|| started.elapsed());
                     match d {
                         Delta::Thinking => g.thinking = true,
                         Delta::Text(t) => {
                             g.thinking = false;
-                            g.text += &t;
+                            // Chỉ được nối thêm: `bus` nhớ đã gửi tới byte nào.
+                            let t = if fresh { t.trim_start() } else { &t };
+                            if t.is_empty() {
+                                return;
+                            }
+                            if std::mem::take(&mut fresh) && !g.text.is_empty() {
+                                g.text += "\n\n";
+                            }
+                            g.text += t;
                             // Lưu dần để mất điện hay crash không làm mất câu trả lời.
                             if saved.elapsed() >= Duration::from_secs(1) {
                                 snapshot = Some(g.text.clone());
@@ -131,22 +163,7 @@ impl Inner {
                     let _ = self.storage.update_message(message_id, &text, Status::Streaming, None);
                 }
             })
-            .await;
-        let outcome = match outcome {
-            Ok(o) => o,
-            Err(e) => {
-                if matches!(e, Error::EngineExited(_) | Error::OutOfMemory(_)) {
-                    *guard = None;
-                }
-                return Err(e);
-            }
-        };
-        let metrics = Metrics {
-            tokens: outcome.tokens,
-            tokens_per_sec: outcome.tokens_per_sec,
-            first_token_ms: first_token.unwrap_or_default().as_millis() as u32,
-        };
-        Ok((outcome.truncated, metrics))
+            .await
     }
 
     async fn load(&self, model: &ModelRecord, context: u32) -> Result<LlamaServer> {
@@ -205,14 +222,14 @@ impl Inner {
             }
             used += need;
             let role = if m.role == Role::User { "user" } else { "assistant" };
-            turns.push(Turn { role, content });
+            turns.push(Turn::new(role, content));
         }
         // Lịch sử gửi đi phải bắt đầu bằng lượt của người dùng.
         while turns.last().is_some_and(|t| t.role == "assistant") {
             turns.pop();
         }
         let dropped = history.len() - turns.len();
-        turns.push(Turn { role: "system", content: system });
+        turns.push(Turn::new("system", system));
         turns.reverse();
         Ok((turns, used, dropped))
     }

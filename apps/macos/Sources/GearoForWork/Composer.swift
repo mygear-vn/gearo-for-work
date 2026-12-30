@@ -27,7 +27,9 @@ struct Composer: View {
                     .frame(height: min(max(height, 22 * scale), 200 * scale))
                     .overlay(alignment: .topLeading) {
                         if store.draft.isEmpty {
-                            Text(store.t("Nhập câu hỏi hoặc dán nội dung cần xử lý", "Type a question or paste text to work on"))
+                            Text(store.folder == nil
+                                ? store.t("Nhập câu hỏi hoặc dán nội dung cần xử lý", "Type a question or paste text to work on")
+                                : store.t("Nói việc cần làm với file trong thư mục", "Say what to do with the files in the folder"))
                                 .font(.system(size: 14 * scale)).foregroundStyle(.tertiary).allowsHitTesting(false).accessibilityHidden(true)
                         }
                     }
@@ -37,7 +39,8 @@ struct Composer: View {
             .padding(.leading, 14).padding([.trailing, .vertical], 6)
             .modifier(ComposerSurface(focused: focused))
             HStack(spacing: 12) {
-                DocumentsToggle()
+                FolderMenu()
+                if store.folder == nil { DocumentsToggle() }
                 Text(store.busyElsewhere
                     ? store.t("Đang trả lời ở cuộc trò chuyện khác, đợi xong rồi gửi.", "Another chat is being answered. Send when it is done.")
                     : store.t("Return để gửi, Shift+Return để xuống dòng.", "Return to send, Shift+Return for a new line."))

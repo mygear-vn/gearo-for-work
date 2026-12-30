@@ -7,8 +7,8 @@ use gfw_service::documents::{cites, is_recording, place_text};
 use gfw_service::models::hardware::Hardware;
 use gfw_service::models::select::{Fit, fit, fit_file};
 use gfw_service::models::{Source, catalog};
-use gfw_service::text::{backend_note, engine_text, fit_note, machine};
-use gfw_service::{Engine, Message, ModelRecord, Passage, Phase, Role, Status as Saved, Transfer};
+use gfw_service::text::{backend_note, engine_text, fit_note, machine, problem_text};
+use gfw_service::{Engine, Message, ModelRecord, Passage, Phase, Role, Status as Saved, StepState, Transfer};
 use serde_json::{Value, json};
 
 /// Nhớ những gì cần để diễn đạt sự kiện sau.
@@ -42,7 +42,7 @@ impl View {
             }
             Event::Library { workspaces, documents, conversations, models } => json!({
                 "type": "library",
-                "workspaces": workspaces.iter().map(|w| json!({"id": w.id, "name": w.name})).collect::<Vec<_>>(),
+                "workspaces": workspaces.iter().map(|w| json!({"id": w.id, "name": w.name, "folder": w.folder})).collect::<Vec<_>>(),
                 "documents": documents.iter().map(|d| json!({
                     "id": d.id, "name": d.name, "path": d.path, "chunks": d.chunks, "size": bytes(d.size),
                     "recording": is_recording(&d.path),
@@ -92,6 +92,19 @@ fn message(m: &Message, lang: Lang) -> Value {
         };
         all.iter().zip(1..).map(source).collect::<Vec<_>>()
     });
+    let steps = m.steps.as_ref().map(|all| {
+        let step = |(i, s): (usize, &gfw_service::Step)| {
+            // Câu trả lời đã dừng thì không còn ai chờ duyệt.
+            let stale = m.status != Saved::Streaming && matches!(s.state, StepState::Running | StepState::Waiting);
+            let state = if stale { json!("cancelled") } else { json!(s.state) };
+            json!({
+                "number": i, "kind": s.kind, "state": state, "path": s.path, "to": s.to, "content": s.content,
+                "partial": s.partial, "problem": s.problem.map(|p| problem_text(p, lang)),
+                "file": all.root.join(s.to.as_ref().filter(|_| s.state == StepState::Done).unwrap_or(&s.path)),
+            })
+        };
+        all.list.iter().enumerate().map(step).collect::<Vec<_>>()
+    });
     json!({
         "id": m.id,
         "role": match m.role { Role::User => "user", Role::Assistant => "assistant" },
@@ -105,6 +118,7 @@ fn message(m: &Message, lang: Lang) -> Value {
         },
         "model": m.model,
         "sources": sources,
+        "steps": steps,
         "tokens": m.metrics.map(|x| x.tokens),
         "tokensPerSec": m.metrics.map(|x| x.tokens_per_sec),
     })

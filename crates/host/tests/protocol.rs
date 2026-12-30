@@ -256,3 +256,28 @@ fn models_from_other_apps_are_used_in_place() {
     assert!(file.is_file(), "file của ứng dụng khác phải còn nguyên");
     core.close();
 }
+
+/// Giao thư mục cho trợ lý: nhớ theo không gian, từ chối thư mục quá rộng.
+#[test]
+fn a_folder_is_given_to_one_workspace() {
+    let (data, home) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let work = home.path().join("Hồ sơ");
+    std::fs::create_dir(&work).unwrap();
+    let mut core = Core::start_at(data.path(), home.path());
+    core.until(kind("library"));
+    core.send(&serde_json::json!({"cmd": "chooseFolder", "arg": home.path()}).to_string());
+    assert!(core.until(kind("failed"))["error"].as_str().unwrap().contains("thư mục người dùng"));
+    core.send(&serde_json::json!({"cmd": "chooseFolder", "arg": work}).to_string());
+    let given = core.until(|v| v["type"] == "library" && v["workspaces"][0]["folder"].is_string());
+    assert!(given["workspaces"][0]["folder"].as_str().unwrap().ends_with("Hồ sơ"));
+    // Trả lời cho một yêu cầu không còn chờ thì không có gì xảy ra.
+    core.send(r#"{"cmd":"decide","arg":{"message":99,"allow":[0]}}"#);
+    core.send(r#"{"cmd":"undo","arg":99}"#);
+    core.send(r#"{"cmd":"createWorkspace","arg":"Khác"}"#);
+    let two = core.until(|v| v["type"] == "library" && v["workspaces"].as_array().unwrap().len() == 2);
+    assert!(two["workspaces"][1]["folder"].is_null());
+    core.send(r#"{"cmd":"selectWorkspace","arg":"default"}"#);
+    core.send(r#"{"cmd":"chooseFolder","arg":null}"#);
+    core.until(|v| v["type"] == "library" && v["workspaces"][0]["folder"].is_null());
+    core.close();
+}

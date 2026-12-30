@@ -4,10 +4,37 @@ use futures_util::StreamExt;
 use gfw_core::{Error, Result};
 use serde::{Deserialize, Serialize};
 
-#[derive(Clone, Debug, Serialize)]
+#[derive(Clone, Debug, Default, Serialize)]
 pub struct Turn {
     pub role: &'static str,
     pub content: String,
+    /// Các công cụ model đã gọi ở lượt này.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub tool_calls: Vec<ToolCall>,
+    /// Lượt này là kết quả của lần gọi nào.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub tool_call_id: Option<String>,
+}
+
+impl Turn {
+    pub fn new(role: &'static str, content: impl Into<String>) -> Self {
+        Self { role, content: content.into(), ..Self::default() }
+    }
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize)]
+pub struct ToolCall {
+    pub id: String,
+    #[serde(rename = "type")]
+    pub kind: &'static str,
+    pub function: Function,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize)]
+pub struct Function {
+    pub name: String,
+    /// JSON do model viết, chưa kiểm tra.
+    pub arguments: String,
 }
 
 #[derive(Debug, PartialEq)]
@@ -17,12 +44,14 @@ pub enum Delta {
     Thinking,
 }
 
-#[derive(Clone, Copy, Debug, Default, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct Outcome {
     /// Dừng vì hết ngữ cảnh chứ không phải vì đã trả lời xong.
     pub truncated: bool,
     pub tokens: u32,
     pub tokens_per_sec: f32,
+    /// Công cụ model muốn dùng, theo thứ tự.
+    pub calls: Vec<ToolCall>,
 }
 
 #[derive(Deserialize)]
@@ -42,6 +71,21 @@ struct Choice {
 struct Piece {
     content: Option<String>,
     reasoning_content: Option<String>,
+    #[serde(default)]
+    tool_calls: Vec<CallPiece>,
+}
+#[derive(Deserialize)]
+struct CallPiece {
+    #[serde(default)]
+    index: usize,
+    id: Option<String>,
+    #[serde(default)]
+    function: FunctionPiece,
+}
+#[derive(Default, Deserialize)]
+struct FunctionPiece {
+    name: Option<String>,
+    arguments: Option<String>,
 }
 #[derive(Deserialize)]
 struct Timings {
@@ -62,6 +106,8 @@ struct SseParser {
 
 /// Một dòng SSE hợp lệ nhỏ hơn mức này rất nhiều; vượt mức nghĩa là engine hỏng.
 const MAX_LINE: usize = 4 << 20;
+/// Một lượt gọi nhiều công cụ hơn thế nghĩa là model đang lặp.
+const MAX_CALLS: usize = 64;
 
 impl SseParser {
     /// Nhận byte thô. Ký tự UTF-8 bị cắt giữa hai gói vẫn đúng vì chỉ giải mã theo dòng đủ.
@@ -92,6 +138,18 @@ impl SseParser {
                 if let Some(text) = c.delta.content.filter(|t| !t.is_empty()) {
                     on(Delta::Text(text));
                 }
+                for p in c.delta.tool_calls {
+                    if p.index >= MAX_CALLS {
+                        return Err(Error::Engine("too many tool calls".into()));
+                    }
+                    if self.outcome.calls.len() <= p.index {
+                        self.outcome.calls.resize(p.index + 1, ToolCall { kind: "function", ..ToolCall::default() });
+                    }
+                    let call = &mut self.outcome.calls[p.index];
+                    call.id += &p.id.unwrap_or_default();
+                    call.function.name += &p.function.name.unwrap_or_default();
+                    call.function.arguments += &p.function.arguments.unwrap_or_default();
+                }
                 if let Some(reason) = c.finish_reason {
                     self.finished = true;
                     self.outcome.truncated = reason == "length";
@@ -106,22 +164,35 @@ impl SseParser {
     }
 }
 
+/// Một lượt hỏi model.
+#[derive(Clone, Copy)]
+pub struct Ask<'a> {
+    pub turns: &'a [Turn],
+    pub max_tokens: usize,
+    pub thinking: bool,
+    /// Công cụ cho phép dùng, theo khuôn của giao thức chat-completions.
+    pub tools: Option<&'a serde_json::Value>,
+}
+
 /// Bỏ future này là hủy: kết nối đóng và engine ngừng sinh token.
 pub async fn stream(
     client: &reqwest::Client,
     base: &str,
     key: &str,
-    turns: &[Turn],
-    max_tokens: usize,
-    thinking: bool,
+    ask: Ask<'_>,
     mut on: impl FnMut(Delta),
 ) -> Result<Outcome> {
-    let body = serde_json::json!({
-        "messages": turns,
+    let mut body = serde_json::json!({
+        "messages": ask.turns,
         "stream": true,
-        "max_tokens": max_tokens,
-        "chat_template_kwargs": { "enable_thinking": thinking },
+        "max_tokens": ask.max_tokens,
+        "chat_template_kwargs": { "enable_thinking": ask.thinking },
     });
+    if let Some(tools) = ask.tools {
+        body["tools"] = tools.clone();
+        // Đường dẫn và số liệu phải được chép đúng, không cần đa dạng.
+        body["temperature"] = 0.2.into();
+    }
     let resp = client
         .post(format!("{base}/v1/chat/completions"))
         .bearer_auth(key)
@@ -176,8 +247,25 @@ mod tests {
             }
             assert_eq!((text.as_str(), thinking), ("Tiếng Việt ổn", 1), "gói {size} byte");
             assert!(p.finished);
-            assert_eq!(p.outcome, Outcome { truncated: true, tokens: 7, tokens_per_sec: 12.5 });
+            assert_eq!(p.outcome, Outcome { truncated: true, tokens: 7, tokens_per_sec: 12.5, calls: vec![] });
         }
+    }
+
+    #[test]
+    fn tool_calls_are_joined_from_pieces() {
+        let mut p = SseParser::default();
+        for piece in [
+            r#"{"index":0,"id":"a","function":{"name":"move_file","arguments":""}}"#,
+            r#"{"index":0,"function":{"arguments":"{\"path\":"}}"#,
+            r#"{"index":0,"function":{"arguments":"\"Hóa đơn\"}"}}"#,
+            r#"{"index":1,"id":"b","function":{"name":"read_file","arguments":"{}"}}"#,
+        ] {
+            let line = format!("data: {{\"choices\":[{{\"delta\":{{\"tool_calls\":[{piece}]}}}}]}}\n");
+            p.feed(line.as_bytes(), |_| {}).unwrap();
+        }
+        let calls: Vec<_> =
+            p.outcome.calls.iter().map(|c| (&*c.id, &*c.function.name, &*c.function.arguments)).collect();
+        assert_eq!(calls, [("a", "move_file", r#"{"path":"Hóa đơn"}"#), ("b", "read_file", "{}")]);
     }
 
     #[test]
